@@ -1,10 +1,16 @@
-# IDEs
+# IDEs & AI editors
 .vscode/
 .trae/
+.claude/
+
+# OS
+.DS_Store
+Thumbs.db
 
 # Python
 __pycache__/
 .pytest_cache/
+.ruff_cache/
 .venv/
 *.pyc
 *.pyo
@@ -19,6 +25,7 @@ vite.config.d.ts
 
 # Env files & secrets
 .env
+.env.local
 .env.*.local
 
 # Other sensitive files
