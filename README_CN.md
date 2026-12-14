@@ -23,7 +23,7 @@
 - **可解释自动评分与敏感信息脱敏**：每份轨迹评分（1–5 分）均附带透明可解释的评分依据（工具调用成功率、多步推理链、明确输出等），并内置自动 PII 隐私脱敏能力。
 - **键盘优先的高效人工复核工作台**：支持快捷键高效标注（`T` 一键折叠/展开工具调用详情，`E` 行内编辑 Assistant 回复并自动生成 `(chosen, rejected)` DPO 偏好对齐样本对）。
 - **多格式微调数据集一键导出**：支持按最低分、Agent 角色、任务类型与标签筛选，一键导出为 `ShareGPT`、`Alpaca`、`OpenAI Messages` 与 `DPO` JSONL 格式，支持 ZIP 批量打包下载与历史回溯。
-- **插件热插拔与 OpenClaw 双向集成**：内置 Collector / Curator / Reviewer / Service 四类插件与 `before`/`after` 短路钩子，支持目录持久化轮询采集，并与 OpenClaw v3 导出解析及 `harvestflow_*` Agent 工具双向打通。
+- **插件热插拔与 OpenClaw 双向集成**：通过类型化插件协议（`SessionCollector` / `SessionScorer` / `SessionSanitizer` / `ReviewExtension`）扩展采集、评分、脱敏与复核能力，支持目录持久化轮询采集，并与 OpenClaw v3 导出解析及 `harvestflow_*` Agent 工具双向打通。
 
 ## 🚀 快速开始
 
@@ -97,7 +97,7 @@ flowchart LR
 | `WATCH_FOLDERS` | *(空)* | 初始自动监听与扫描目录（多个目录用逗号分隔） |
 | `WATCH_ENABLED` / `WATCH_INTERVAL_SECONDS` | `false` / `30` | 自动监听开关与后台轮询间隔（秒），前端采集页设置可持久化 |
 | `OPENCLAW_AGENTS_DIR` | *(空)* | OpenClaw v3 导出数据目录 |
-| `CURATOR_ENABLED` / `AUTO_APPROVE_THRESHOLD` | `true` / `4` | 自动评分开关与自动通过阈值 |
+| `CURATOR_ENABLED` / `AUTO_APPROVE_THRESHOLD` | `true` / `5` | 自动评分开关与自动通过阈值（`1–5` 分制） |
 | `DATA_DIR` / `DB_PATH` / `PLUGINS_DIR` | `./backend/data` | 本地数据与插件目录（Docker 内部固定为 `/app/*`） |
 | `LOG_LEVEL` | `INFO` | 日志级别（`DEBUG` / `INFO` / `WARNING` / `ERROR`） |
 
@@ -111,9 +111,9 @@ flowchart LR
 ### 📚 文档与资源
 
 - **文档导航索引**：[docs/index.md](docs/index.md)
-- **架构与 Hook 机制指南**：[docs/project/architecture_guide.md](docs/project/architecture_guide.md)
-- **插件开发指南**：[plugins/README.md](plugins/README.md)
-- **版本演进规划 (Roadmap)**：[future_plan.md](future_plan.md)
+- **架构指南**：[docs/project/architecture_guide.md](docs/project/architecture_guide.md)
+- **插件开发指南**：[docs/project/plugin_development.md](docs/project/plugin_development.md)
+- **插件总览**：[plugins/README.md](plugins/README.md)
 
 ## 📄 许可证
 

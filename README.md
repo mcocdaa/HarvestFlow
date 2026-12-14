@@ -23,7 +23,7 @@
 - **Explainable Automated Scoring & PII Redaction**: Rule- and plugin-driven quality evaluation (1–5 scale) that attaches transparent scoring rationales (tool-call success, multi-step reasoning, clear outputs) alongside automated PII scrubbing.
 - **Keyboard-First Review Workspace**: High-throughput human-in-the-loop review interface featuring `T` to collapse/expand noisy tool calls and `E` for inline assistant message editing that automatically generates `(chosen, rejected)` DPO preference diffs.
 - **Multi-Format Fine-Tuning Export**: One-click dataset filtering (by minimum score, agent role, task type, or tags) and export to `ShareGPT`, `Alpaca`, `OpenAI Messages`, and `DPO` JSONL formats with ZIP batch download and history tracking.
-- **Hot-Pluggable Plugins & OpenClaw Integration**: Extensible Collector, Curator, Reviewer, and Service plugins with `before`/`after` short-circuit hooks, persistent directory watching, and bidirectional OpenClaw v3 trajectory ingestion/agent tools (`harvestflow_*`).
+- **Hot-Pluggable Plugins & OpenClaw Integration**: Extensible Collector, Curator, Reviewer, and Service plugins via typed `SessionCollector` / `SessionScorer` / `SessionSanitizer` / `ReviewExtension` protocols, persistent directory watching, and bidirectional OpenClaw v3 trajectory ingestion/agent tools (`harvestflow_*`).
 
 ## 🚀 Quick Start
 
@@ -97,7 +97,7 @@ flowchart LR
 | `WATCH_FOLDERS` | *(empty)* | Comma-separated directories for automatic trajectory polling |
 | `WATCH_ENABLED` / `WATCH_INTERVAL_SECONDS` | `false` / `30` | Background directory watcher toggle and polling interval (seconds) |
 | `OPENCLAW_AGENTS_DIR` | *(empty)* | OpenClaw v3 exported session directory |
-| `CURATOR_ENABLED` / `AUTO_APPROVE_THRESHOLD` | `true` / `4` | Automated scoring toggle and score threshold for auto-approval |
+| `CURATOR_ENABLED` / `AUTO_APPROVE_THRESHOLD` | `true` / `5` | Automated scoring toggle and strict `1–5` score threshold for auto-approval |
 | `DATA_DIR` / `DB_PATH` / `PLUGINS_DIR` | `./backend/data` | Local storage and plugin directories (mapped to `/app/*` in Docker) |
 | `LOG_LEVEL` | `INFO` | Logging verbosity (`DEBUG` / `INFO` / `WARNING` / `ERROR`) |
 
@@ -111,9 +111,9 @@ flowchart LR
 ### 📚 Documentation & Resources
 
 - **Documentation Index**: [docs/index.md](docs/index.md)
-- **Architecture & Hook Guide**: [docs/project/architecture_guide.md](docs/project/architecture_guide.md)
-- **Plugin Authoring Guide**: [plugins/README.md](plugins/README.md)
-- **Product Roadmap**: [future_plan.md](future_plan.md)
+- **Architecture Guide**: [docs/project/architecture_guide.md](docs/project/architecture_guide.md)
+- **Plugin Authoring Guide**: [docs/project/plugin_development.md](docs/project/plugin_development.md)
+- **Plugins Reference**: [plugins/README.md](plugins/README.md)
 
 ## 📄 License
 
