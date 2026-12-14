@@ -1,15 +1,11 @@
 # @file plugins/reviewers/example/backend.py
-# @brief 示例审核插件：扩展字段定义与提交校验逻辑
-# @create 2026-09-18
+# @brief Example reviewer extension: custom schema fields and pre-approval validation
 
-import logging
-from typing import Dict, List, Optional
+from __future__ import annotations
 
-from core import database_manager
+from typing import Any, Dict, List, Optional
 
-logger = logging.getLogger(__name__)
-
-EXAMPLE_FIELDS: List[Dict] = [
+EXAMPLE_FIELDS: List[Dict[str, Any]] = [
     {
         "name": "data_quality",
         "label": "数据质量",
@@ -33,13 +29,13 @@ EXAMPLE_FIELDS: List[Dict] = [
 ]
 
 
-def validate_review(session_id: str, action: str, extras: Optional[Dict] = None) -> Optional[str]:
-    """提交校验：返回错误文案则阻止审批，None 表示放行"""
-    if action != "approve":
-        return None
-
-    session = database_manager.session_get(session_id)
-    if not session:
+def validate_review(
+    session: Optional[Dict[str, Any]],
+    action: str,
+    extras: Optional[Dict[str, Any]] = None,
+) -> Optional[str]:
+    """Return an error message to reject approval, or None to allow."""
+    if action != "approve" or not session:
         return None
 
     messages = (session.get("content") or {}).get("messages", [])
@@ -50,3 +46,20 @@ def validate_review(session_id: str, action: str, extras: Optional[Dict] = None)
         return "数据质量标记为「较差」时不允许直接通过"
 
     return None
+
+
+class ExampleReviewExtension:
+    """Typed ReviewExtension plugin implementation."""
+
+    name = "reviewer_example"
+
+    def extra_fields(self) -> List[Dict[str, Any]]:
+        return list(EXAMPLE_FIELDS)
+
+    def validate_review(
+        self,
+        session: Optional[Dict[str, Any]],
+        action: str,
+        extras: Optional[Dict[str, Any]] = None,
+    ) -> Optional[str]:
+        return validate_review(session, action, extras)

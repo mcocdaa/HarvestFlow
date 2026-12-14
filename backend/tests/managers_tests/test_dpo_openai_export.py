@@ -2,13 +2,16 @@
 # @brief DPO 对抗偏好数据对与 OpenAI Messages 导出单元测试
 # @create 2026-09-20
 
+from core.constants import ExportFormat, SessionStatus
+from core.database_manager import DatabaseManager
 from managers.exporter_manager import ExporterManager
-from core.constants import ExportFormat
+from managers.reviewer_manager import ReviewerManager
+from managers.session_manager import SessionManager
 
 
 class TestDpoAndOpenaiExport:
     def setup_method(self):
-        self.manager = ExporterManager()
+        self.manager = ExporterManager(db=DatabaseManager())
 
     def test_convert_to_openai_messages(self):
         sessions = [
@@ -118,18 +121,14 @@ class TestDpoAndOpenaiExport:
         assert "I store DOM nodes in a Map." in rec["prompt"]
         assert len(rec["history"]) == 3
 
-    def test_e2e_human_edit_review_apply_to_sft_and_dpo_export(self, args_with_db_path, tmp_path, monkeypatch):
+    def test_e2e_human_edit_review_apply_to_sft_and_dpo_export(self, db_manager, tmp_path):
         """端到端回归测试：人工在线修改并审批后，SFT 导出使用修改后 chosen，DPO 导出包含 chosen != rejected 且跳过未修改会话"""
-        from core import database_manager
-        from core.constants import SessionStatus
-        from managers.reviewer_manager import reviewer_manager
-        from managers.session_manager import session_manager
-
-        database_manager.init(args_with_db_path)
-        self.manager.output_dir = str(tmp_path)
+        sessions = SessionManager(db=db_manager, data_dir=tmp_path)
+        reviewer = ReviewerManager(db=db_manager, sessions=sessions)
+        exporter = ExporterManager(db=db_manager, output_dir=tmp_path)
 
         # 1. 创建待审会话 A（人工在线修改）与会话 B（未修改直接通过）
-        session_manager.create_session({
+        sessions.create_session({
             "session_id": "e2e-edited",
             "status": SessionStatus.RAW.value,
             "content": {
@@ -140,9 +139,9 @@ class TestDpoAndOpenaiExport:
                 ],
             },
         })
-        session_manager.update_session("e2e-edited", {"status": SessionStatus.CURATED.value})
+        sessions.update_session("e2e-edited", {"status": SessionStatus.CURATED.value})
 
-        session_manager.create_session({
+        sessions.create_session({
             "session_id": "e2e-unedited",
             "status": SessionStatus.RAW.value,
             "content": {
@@ -152,10 +151,10 @@ class TestDpoAndOpenaiExport:
                 ],
             },
         })
-        session_manager.update_session("e2e-unedited", {"status": SessionStatus.CURATED.value})
+        sessions.update_session("e2e-unedited", {"status": SessionStatus.CURATED.value})
 
         # 2. 人工在 ReviewWorkspace 中修改 e2e-edited 的回复并审批通过
-        reviewer_manager.approve_session(
+        reviewer.approve_session(
             "e2e-edited",
             notes="Fixed timing attack",
             score=5,
@@ -166,16 +165,16 @@ class TestDpoAndOpenaiExport:
                 "original_response": "Use token == expected",
             },
         )
-        reviewer_manager.approve_session("e2e-unedited", notes="Looks good", score=4)
+        reviewer.approve_session("e2e-unedited", notes="Looks good", score=4)
 
         # 3. 验证数据库中 content 已更新为人工修改后的 chosen，且 review_meta 保留了 original_response 与 rejected
-        updated_sess = session_manager.get_session("e2e-edited")
+        updated_sess = sessions.get_session("e2e-edited")
         assert updated_sess["content"]["messages"][-1]["content"] == "Use hmac.compare_digest(token, expected)"
         assert updated_sess["review_meta"]["original_response"] == "Use token == expected"
         assert updated_sess["review_meta"]["rejected"] == "Use token == expected"
 
         # 4. SFT (OpenAI / ShareGPT) 导出应包含 2 条会话，且 e2e-edited 的回复为修改后的文本
-        sft_res = self.manager.export(format="openai")
+        sft_res = exporter.export(format="openai")
         assert sft_res["success"] is True
         assert sft_res["record_count"] == 2
         with open(sft_res["file_path"], encoding="utf-8") as f:
@@ -183,7 +182,7 @@ class TestDpoAndOpenaiExport:
         assert any("Use hmac.compare_digest(token, expected)" in line for line in sft_lines)
 
         # 5. DPO 导出应仅包含被修改过的 e2e-edited（跳过无 rejected 的 e2e-unedited），且 chosen != rejected
-        dpo_res = self.manager.export(format="dpo")
+        dpo_res = exporter.export(format="dpo")
         assert dpo_res["success"] is True
         assert dpo_res["record_count"] == 1
         import json

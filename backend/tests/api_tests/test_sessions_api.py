@@ -1,47 +1,40 @@
 # @file backend/tests/api_tests/test_sessions_api.py
-# @brief Session API 路由层测试（TestClient 直测）
-# @create 2026-08-15
+# @brief Session API route tests using isolated AppContainer + TestClient
 
 import json
-from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
-from core.hook_manager import hook_manager
+from core.settings import Settings
+from main import create_app
 
 
 @pytest.fixture
-def client(args_with_db_path, tmp_path, monkeypatch):
-    from main import create_app, init_app
-
-    from core import plugin_manager
-
-    args = args_with_db_path
-    args.db_path = str(tmp_path / "test.db")
-    args.data_dir = str(tmp_path / "data")
-    monkeypatch.setattr(plugin_manager, "plugins_dir", Path(str(tmp_path / "plugins")).resolve())
-    monkeypatch.setattr(plugin_manager, "plugins", {})
-    monkeypatch.setattr(plugin_manager, "loaded_plugins", {})
-    monkeypatch.setattr(plugin_manager, "plugin_modules", {})
-    (tmp_path / "plugins").mkdir()
-
-    hook_manager.clear()
-    init_app(args)
-    app = create_app()
+def client(tmp_path):
+    plugins_dir = tmp_path / "plugins"
+    plugins_dir.mkdir()
+    settings = Settings(
+        db_path=tmp_path / "test.db",
+        data_dir=tmp_path / "data",
+        plugins_dir=plugins_dir,
+    )
+    app = create_app(settings=settings, load_plugins=False)
     with TestClient(app) as c:
         yield c
 
 
 @pytest.fixture
 def make_session_file(tmp_path):
-    """构造核心层可解析的标准 .json 会话文件（.jsonl 由采集器插件负责）"""
     def _make(session_id, role="user", content="hello"):
         path = tmp_path / f"{session_id}.json"
-        path.write_text(json.dumps({
-            "session_id": session_id,
-            "messages": [{"role": role, "content": content}],
-        }), encoding="utf-8")
+        path.write_text(
+            json.dumps({
+                "session_id": session_id,
+                "messages": [{"role": role, "content": content}],
+            }),
+            encoding="utf-8",
+        )
         return str(path)
 
     return _make
@@ -84,7 +77,6 @@ class TestSessionCRUD:
         assert resp.status_code == 200
         assert resp.json()["session"]["status"] == "curated"
 
-        # 审计上移：API 更新路径应产生 modify 审计日志
         resp = client.get("/api/v1/reviewer/audit-logs", params={"session_id": "api-test-002"})
         assert resp.status_code == 200
         logs = resp.json()["logs"]

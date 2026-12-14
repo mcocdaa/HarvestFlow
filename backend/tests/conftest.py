@@ -1,55 +1,53 @@
 # @file backend/tests/conftest.py
-# @brief pytest fixtures
-# @create 2026-03-22
+# @brief Shared pytest fixtures for isolated Settings, DatabaseManager, and AppContainer instances
 
-import os
 import sys
-import tempfile
-import argparse
 from pathlib import Path
 
 import pytest
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-
-@pytest.fixture
-def temp_db_path():
-    with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as f:
-        db_path = f.name
-    yield db_path
-    if os.path.exists(db_path):
-        os.unlink(db_path)
+from core.container import AppContainer  # noqa: E402
+from core.database_manager import DatabaseManager  # noqa: E402
+from core.settings import Settings  # noqa: E402
 
 
 @pytest.fixture
-def args_with_db_path(temp_db_path):
-    namespace = argparse.Namespace(
-        db_path=temp_db_path,
+def temp_db_path(tmp_path):
+    return str(tmp_path / "test.db")
+
+
+@pytest.fixture
+def test_settings(tmp_path):
+    plugins_dir = tmp_path / "plugins"
+    plugins_dir.mkdir(exist_ok=True)
+    return Settings(
         host="127.0.0.1",
         port=3000,
-        data_dir="./data",
+        data_dir=tmp_path / "data",
+        db_path=tmp_path / "test.db",
+        plugins_dir=plugins_dir,
         log_level="DEBUG",
-        cors_origins="*",
-        plugins_dir="./plugins",
+        cors_origins=["*"],
+        secrets_yaml=None,
+        secrets_cache_ttl=300,
     )
-    return namespace
 
 
 @pytest.fixture
-def args_minimal():
-    namespace = argparse.Namespace(
-        host="127.0.0.1",
-        port=3000,
-        data_dir="./data",
-        db_path="./data/test.db",
-        log_level="DEBUG",
-        cors_origins="*",
-        plugins_dir="./plugins",
-        secrets_yaml="",
-        cache_ttl=300,
-    )
-    return namespace
+def db_manager(temp_db_path):
+    manager = DatabaseManager(db_path=temp_db_path)
+    manager.initialize()
+    yield manager
+    manager.close()
+
+
+@pytest.fixture
+def container(test_settings):
+    app_container = AppContainer.from_settings(test_settings, load_plugins=False)
+    yield app_container
+    app_container.shutdown()
 
 
 @pytest.fixture

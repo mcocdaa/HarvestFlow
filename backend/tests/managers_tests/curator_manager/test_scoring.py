@@ -1,54 +1,40 @@
 # @file backend/tests/managers_tests/curator_manager/test_scoring.py
-# @brief CuratorManager 评分计算测试
-# @create 2026-03-27
+# @brief CuratorManager builtin scoring tests
+
+from unittest.mock import MagicMock
 
 from managers.curator_manager import CuratorManager
 
 
 class TestCuratorManagerScoring:
     def setup_method(self):
-        self.manager = CuratorManager()
+        self.manager = CuratorManager(db=MagicMock(), sessions=MagicMock())
 
     def test_calculate_score_base_score(self):
-        content = {}
-        score = self.manager._calculate_score(content)
-        assert score == 3
+        assert self.manager._calculate_score({}) == 3
 
     def test_calculate_score_adds_for_many_messages(self):
-        content = {"messages": [1] * 15}
-        score = self.manager._calculate_score(content)
-        assert score == 4
+        assert self.manager._calculate_score({"messages": [1] * 15}) == 4
 
     def test_calculate_score_adds_for_over_20_messages(self):
-        content = {"messages": [1] * 25}
-        score = self.manager._calculate_score(content)
-        assert score == 5
+        assert self.manager._calculate_score({"messages": [1] * 25}) == 5
 
     def test_calculate_score_adds_for_tool_calls(self):
-        content = {"tool_calls": [{"name": "test"}]}
-        score = self.manager._calculate_score(content)
-        assert score == 4
+        assert self.manager._calculate_score({"tool_calls": [{"name": "test"}]}) == 4
 
     def test_calculate_score_adds_for_tools_used(self):
-        content = {"tools_used": ["test"]}
-        score = self.manager._calculate_score(content)
-        assert score == 4
+        assert self.manager._calculate_score({"tools_used": ["test"]}) == 4
 
     def test_calculate_score_adds_for_final_output(self):
-        content = {"final_output": "result"}
-        score = self.manager._calculate_score(content)
-        assert score == 4
+        assert self.manager._calculate_score({"final_output": "result"}) == 4
 
     def test_calculate_score_adds_for_result(self):
-        content = {"result": "result"}
-        score = self.manager._calculate_score(content)
-        assert score == 4
+        assert self.manager._calculate_score({"result": "result"}) == 4
 
     def test_calculate_score_max_at_5(self):
         content = {
             "messages": [1] * 20,
             "tool_calls": [],
-            "final_output": "result"
+            "final_output": "result",
         }
-        score = self.manager._calculate_score(content)
-        assert score == 5
+        assert self.manager._calculate_score(content) == 5

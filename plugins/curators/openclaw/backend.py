@@ -11,8 +11,35 @@ logger = logging.getLogger(__name__)
 DEFAULT_BASE_SCORE = 2
 MIN_DECISION_CHAIN_LENGTH = 3
 MIN_MESSAGE_COUNT = 20
-HIGH_VALUE_SCORE_THRESHOLD = 3
+HIGH_VALUE_SCORE_THRESHOLD = 4
+MIN_SCORE = 1
 MAX_SCORE = 5
+
+_TOOL_ERROR_PATTERN = re.compile(
+    r"(?:\berror\s*:|\btraceback\b|\bexception\s*:|\bcommand failed\b|\bfailed with error\b|\bexit\s+(?:code\s+)?[1-9]\d*\b)",
+    re.IGNORECASE,
+)
+
+
+def _extract_message_text(content: Any) -> str:
+    """Safely extract plain text from string or structured list message content."""
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        parts: List[str] = []
+        for item in content:
+            if isinstance(item, str):
+                parts.append(item)
+            elif isinstance(item, dict):
+                text = item.get("text")
+                if isinstance(text, str):
+                    parts.append(text)
+        return "\n".join(parts)
+    return ""
+
+
+def _looks_like_tool_error(text: str) -> bool:
+    return bool(text and _TOOL_ERROR_PATTERN.search(text))
 
 
 class OpenClawCurator:
@@ -23,6 +50,10 @@ class OpenClawCurator:
 
     def __init__(self, config: Dict = None):
         self.config = config or {}
+
+    def score(self, content: Dict[str, Any]) -> Dict[str, Any]:
+        """Implement SessionScorer protocol."""
+        return self.evaluate(content)
 
     def evaluate(self, session: Dict) -> Dict[str, Any]:
         """评估会话并返回评分结果
@@ -53,7 +84,7 @@ class OpenClawCurator:
             score += 1
             score_reasons.append(f"消息数较多 ({message_count})")
 
-        score = min(score, MAX_SCORE)
+        score = max(MIN_SCORE, min(score, MAX_SCORE))
         is_high_value = score >= HIGH_VALUE_SCORE_THRESHOLD
         tags = self._extract_tags(session)
 
@@ -85,8 +116,8 @@ class OpenClawCurator:
             if msg.get("role") == "tool":
                 if msg.get("is_error"):
                     return False
-                msg_content = msg.get("content", "")
-                if isinstance(msg_content, str) and "error" in msg_content.lower():
+                msg_content = _extract_message_text(msg.get("content", ""))
+                if _looks_like_tool_error(msg_content):
                     return False
 
             blocks = []
@@ -102,13 +133,9 @@ class OpenClawCurator:
                 if tc_type == "tool_result":
                     if tc.get("is_error"):
                         return False
-                    content = tc.get("content", "")
-                    if isinstance(content, str) and "error" in content.lower():
+                    content_text = _extract_message_text(tc.get("content", ""))
+                    if _looks_like_tool_error(content_text):
                         return False
-                    if isinstance(content, list):
-                        for item in content:
-                            if isinstance(item, dict) and "error" in str(item.get("text", "")).lower():
-                                return False
                 elif tc_type == "tool_use":
                     has_tool_use = True
 
@@ -166,10 +193,10 @@ class OpenClawCurator:
         messages = session.get("messages", [])
 
         for msg in messages:
-            if msg.get("role") != "assistant":
+            if not isinstance(msg, dict) or msg.get("role") != "assistant":
                 continue
 
-            content = msg.get("content", "")
+            content = _extract_message_text(msg.get("content", ""))
             if not content:
                 continue
 
@@ -219,9 +246,11 @@ class OpenClawCurator:
         messages = session.get("messages", [])
         all_content = ""
         for msg in messages:
-            content = msg.get("content", "")
-            if isinstance(content, str):
-                all_content += content.lower() + " "
+            if not isinstance(msg, dict):
+                continue
+            text = _extract_message_text(msg.get("content", ""))
+            if text:
+                all_content += text.lower() + " "
 
         keyword_tags = {
             "bug": "bug-fix",
@@ -243,14 +272,3 @@ class OpenClawCurator:
                 tags.append(tag)
 
         return list(set(tags))
-
-
-curator_plugin = OpenClawCurator()
-
-
-def on_load():
-    logger.info("[OpenClawCurator] Plugin loaded")
-
-
-def get_curator():
-    return curator_plugin

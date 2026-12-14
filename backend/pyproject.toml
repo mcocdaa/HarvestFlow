@@ -9,6 +9,7 @@ requires-python = ">=3.12"
 dependencies = [
     "fastapi>=0.100.0",
     "pydantic>=2.0.0",
+    "pydantic-settings>=2.0.0",
     "python-dotenv>=1.0.0",
     "pyyaml>=6.0",
     "uvicorn>=0.23.0",
@@ -24,10 +25,6 @@ dev = [
 [tool.uv]
 # 应用而非库：不安装项目自身，仅管理依赖环境
 package = false
-
-[[tool.uv.index]]
-url = "https://pypi.tuna.tsinghua.edu.cn/simple"
-default = true
 
 [tool.ruff.lint]
 # 显式固定规则集：ruff 0.16 起默认规则集扩展（UP/I/RUF/BLE 等），

@@ -13,8 +13,8 @@ class TestDatabaseManagerOtherFeatures:
         if self.manager.connection:
             self.manager.close()
 
-    def test_audit_log_create_and_get(self, args_with_db_path):
-        self.manager.init(args_with_db_path)
+    def test_audit_log_create_and_get(self, temp_db_path):
+        self.manager.initialize(temp_db_path)
 
         self.manager.audit_log_create("session-001", "approve", "admin", "Approved by admin")
 
@@ -23,8 +23,8 @@ class TestDatabaseManagerOtherFeatures:
         assert logs[0]["action"] == "approve"
         assert logs[0]["operator"] == "admin"
 
-    def test_audit_log_get_all(self, args_with_db_path):
-        self.manager.init(args_with_db_path)
+    def test_audit_log_get_all(self, temp_db_path):
+        self.manager.initialize(temp_db_path)
 
         self.manager.audit_log_create("session-001", "create")
         self.manager.audit_log_create("session-002", "create")
@@ -32,8 +32,8 @@ class TestDatabaseManagerOtherFeatures:
         logs = self.manager.audit_log_get()
         assert len(logs) == 2
 
-    def test_audit_log_get_with_limit(self, args_with_db_path):
-        self.manager.init(args_with_db_path)
+    def test_audit_log_get_with_limit(self, temp_db_path):
+        self.manager.initialize(temp_db_path)
 
         for i in range(10):
             self.manager.audit_log_create(f"session-{i}", "action")
@@ -41,8 +41,8 @@ class TestDatabaseManagerOtherFeatures:
         logs = self.manager.audit_log_get(limit=5)
         assert len(logs) == 5
 
-    def test_export_record_create_and_get_history(self, args_with_db_path):
-        self.manager.init(args_with_db_path)
+    def test_export_record_create_and_get_history(self, temp_db_path):
+        self.manager.initialize(temp_db_path)
 
         self.manager.export_record_create(
             export_format="json",
@@ -57,8 +57,8 @@ class TestDatabaseManagerOtherFeatures:
         assert history[0]["export_format"] == "json"
         assert history[0]["record_count"] == 10
 
-    def test_export_record_get_history_limit(self, args_with_db_path):
-        self.manager.init(args_with_db_path)
+    def test_export_record_get_history_limit(self, temp_db_path):
+        self.manager.initialize(temp_db_path)
 
         for i in range(10):
             self.manager.export_record_create(
@@ -72,9 +72,9 @@ class TestDatabaseManagerOtherFeatures:
         history = self.manager.export_record_get_history(limit=5)
         assert len(history) == 5
 
-    def test_stats_get_includes_curated_status(self, args_with_db_path):
+    def test_stats_get_includes_curated_status(self, temp_db_path):
         """P1.4: stats_get should count curated sessions and include reviewed_sessions."""
-        self.manager.init(args_with_db_path)
+        self.manager.initialize(temp_db_path)
 
         for i in range(3):
             self.manager.session_create({
@@ -103,10 +103,10 @@ class TestDatabaseManagerOtherFeatures:
 
     def test_deserialize_tolerates_bad_json(self):
         """_deserialize_session_fields 不应在非 JSON 标签上崩溃"""
-        from core.database_manager import database_manager
+        dm = DatabaseManager()
 
         session = {"tags": "not-json", "tools_used": "[1,2,3]", "content": None}
-        result = database_manager._deserialize_session_fields(session)
+        result = dm._deserialize_session_fields(session)
         assert result["tags"] == "not-json"  # kept as string
         assert result["tools_used"] == [1, 2, 3]  # valid JSON still parsed
         assert result["content"] is None

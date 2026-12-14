@@ -1,63 +1,95 @@
 # @file backend/api/v1/reviewer.py
-# @brief Reviewer API 路由
-# @create 2026-03-22
+# @brief Reviewer API routes with AppContainer dependency injection and 1-5 score validation
 
-from fastapi import APIRouter, Body
-from typing import Optional, List, Dict, Any
-from pydantic import BaseModel
-from managers.reviewer_manager import reviewer_manager
-from api.v1.common import ok, raise_from_result, not_found
+from typing import Any, Dict, List, Optional
+
+from fastapi import APIRouter, Body, Depends, Query
+from pydantic import BaseModel, Field
+
+from api.v1.common import not_found, ok, raise_from_result
+from core.constants import MAX_SCORE, MIN_SCORE
+from core.dependencies import get_reviewer_manager
+from managers.reviewer_manager import ReviewerManager
 
 router = APIRouter()
 
 
 class ReviewPayload(BaseModel):
-    extras: Dict[str, Any] = {}
+    notes: Optional[str] = None
+    score: Optional[int] = Field(default=None, ge=MIN_SCORE, le=MAX_SCORE)
+    extras: Dict[str, Any] = Field(default_factory=dict)
 
 
 def _review_ok(result: dict) -> dict:
-    """审批结果 → 响应：会话缺失 404，其他错误 400，成功包 ok(session=...)"""
     if result.get("error") == "session not found":
         raise not_found(result["error"])
     return ok(session=raise_from_result(result, "Session not found"))
 
 
 @router.get("/reviewer/pending")
-def get_pending_sessions(page: int = 1, page_size: int = 20) -> dict:
-    return reviewer_manager.get_pending_sessions(page, page_size)
+def get_pending_sessions(
+    page: int = 1,
+    page_size: int = 20,
+    reviewer: ReviewerManager = Depends(get_reviewer_manager),
+) -> dict:
+    return reviewer.get_pending_sessions(page, page_size)
 
 
 @router.get("/reviewer/extra-fields")
-def get_extra_fields() -> dict:
-    """审核插件贡献的扩展字段定义"""
-    return {"fields": reviewer_manager.get_extra_fields()}
+def get_extra_fields(
+    reviewer: ReviewerManager = Depends(get_reviewer_manager),
+) -> dict:
+    return {"fields": reviewer.get_extra_fields()}
 
 
 @router.post("/reviewer/approve/{session_id}")
-def approve_session(session_id: str, notes: Optional[str] = None, score: Optional[int] = None,
-                    payload: Optional[ReviewPayload] = Body(default=None)) -> dict:
-    extras = payload.extras if payload else None
-    return _review_ok(reviewer_manager.approve_session(session_id, notes, score, extras))
+def approve_session(
+    session_id: str,
+    notes: Optional[str] = None,
+    score: Optional[int] = Query(default=None, ge=MIN_SCORE, le=MAX_SCORE),
+    payload: Optional[ReviewPayload] = Body(default=None),
+    reviewer: ReviewerManager = Depends(get_reviewer_manager),
+) -> dict:
+    resolved_notes = notes if notes is not None else (payload.notes if payload else None)
+    resolved_score = score if score is not None else (payload.score if payload else None)
+    extras = payload.extras if (payload and payload.extras) else None
+    return _review_ok(reviewer.approve_session(session_id, resolved_notes, resolved_score, extras))
 
 
 @router.post("/reviewer/reject/{session_id}")
-def reject_session(session_id: str, notes: Optional[str] = None, score: Optional[int] = None,
-                   payload: Optional[ReviewPayload] = Body(default=None)) -> dict:
-    extras = payload.extras if payload else None
-    return _review_ok(reviewer_manager.reject_session(session_id, notes, score, extras))
+def reject_session(
+    session_id: str,
+    notes: Optional[str] = None,
+    score: Optional[int] = Query(default=None, ge=MIN_SCORE, le=MAX_SCORE),
+    payload: Optional[ReviewPayload] = Body(default=None),
+    reviewer: ReviewerManager = Depends(get_reviewer_manager),
+) -> dict:
+    resolved_notes = notes if notes is not None else (payload.notes if payload else None)
+    resolved_score = score if score is not None else (payload.score if payload else None)
+    extras = payload.extras if (payload and payload.extras) else None
+    return _review_ok(reviewer.reject_session(session_id, resolved_notes, resolved_score, extras))
 
 
 @router.post("/reviewer/batch-approve")
-def batch_approve(session_ids: List[str]) -> dict:
-    return reviewer_manager.batch_approve(session_ids)
+def batch_approve(
+    session_ids: List[str],
+    reviewer: ReviewerManager = Depends(get_reviewer_manager),
+) -> dict:
+    return reviewer.batch_approve(session_ids)
 
 
 @router.post("/reviewer/batch-reject")
-def batch_reject(session_ids: List[str]) -> dict:
-    return reviewer_manager.batch_reject(session_ids)
+def batch_reject(
+    session_ids: List[str],
+    reviewer: ReviewerManager = Depends(get_reviewer_manager),
+) -> dict:
+    return reviewer.batch_reject(session_ids)
 
 
 @router.get("/reviewer/audit-logs")
-def get_audit_logs(session_id: Optional[str] = None) -> dict:
-    logs = reviewer_manager.get_audit_logs(session_id)
+def get_audit_logs(
+    session_id: Optional[str] = None,
+    reviewer: ReviewerManager = Depends(get_reviewer_manager),
+) -> dict:
+    logs = reviewer.get_audit_logs(session_id)
     return {"logs": logs}

@@ -108,7 +108,7 @@ class TestScanWindowsPathFallback:
         write_jsonl(local_file, NESTED_V3_RECORDS)
         (sessions_dir / "sessions.json").write_text(json.dumps({
             "agent:req_analyst:main": {
-                "sessionFile": "C:\\Users\\20211\\.openclaw\\agents\\req_analyst\\sessions\\abc.jsonl",
+                "sessionFile": "D:\\openclaw\\agents\\req_analyst\\sessions\\abc.jsonl",
                 "model": "kimi-k2.5",
                 "updatedAt": 1773221755174,
                 "label": "main",
@@ -129,7 +129,7 @@ class TestScanWindowsPathFallback:
         sessions_dir.mkdir(parents=True)
         (sessions_dir / "sessions.json").write_text(json.dumps({
             "agent:req_analyst:main": {
-                "sessionFile": "C:\\Users\\20211\\.openclaw\\agents\\req_analyst\\sessions\\missing.jsonl",
+                "sessionFile": "D:\\openclaw\\agents\\req_analyst\\sessions\\missing.jsonl",
             },
         }), encoding="utf-8")
 
@@ -151,7 +151,7 @@ class TestExtractMetadata:
         write_jsonl(local_file, NESTED_V3_RECORDS)
         (sessions_dir / "sessions.json").write_text(json.dumps({
             "agent:req_analyst:main": {
-                "sessionFile": "C:\\Users\\20211\\.openclaw\\agents\\req_analyst\\sessions\\abc.jsonl",
+                "sessionFile": "D:\\openclaw\\agents\\req_analyst\\sessions\\abc.jsonl",
                 "model": "kimi-k2.5",
                 "updatedAt": 1773221755174,
                 "label": "main",

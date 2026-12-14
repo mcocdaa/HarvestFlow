@@ -34,11 +34,9 @@ jobs:
       - name: Install dependencies
         run: uv sync --frozen
       - name: Lint (ruff)
-        run: |
-          uv run ruff check .
-          uv run ruff check ../plugins
+        run: uv run --frozen ruff check . ../plugins
       - name: Run tests
-        run: uv run python -m pytest
+        run: uv run --frozen python -m pytest
 
   frontend:
     name: Frontend (lint + test + build)

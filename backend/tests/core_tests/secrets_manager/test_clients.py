@@ -21,8 +21,8 @@ class TestLocalSecretsClient:
     def setup_method(self):
         self.client = LocalSecretsClient()
 
-    def test_init_always_returns_true(self, args_minimal):
-        assert self.client.init(args_minimal) is True
+    def test_init_always_returns_true(self, test_settings):
+        assert self.client.init(test_settings) is True
 
     def test_is_available_always_returns_true(self):
         assert self.client.is_available() is True

@@ -27,6 +27,11 @@ class ExportFormat(StrEnum):
 
 # ---- 通用业务常量（收敛重复魔法数字）----
 
+# 质量评分区间（1-5 整数标度）与默认自动审批阈值
+MIN_SCORE = 1
+MAX_SCORE = 5
+DEFAULT_AUTO_APPROVE_THRESHOLD = 5
+
 # 分页/历史查询 limit 上限
 MAX_PAGE_SIZE = 100
 # 默认分页大小

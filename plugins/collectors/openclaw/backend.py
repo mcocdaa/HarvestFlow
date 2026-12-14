@@ -34,8 +34,11 @@ class OpenClawCollector:
         """
         return str(path).replace("\\", "/").rsplit("/", 1)[-1]
 
-    def scan(self) -> List[str]:
+    def scan(self, folder_path: Optional[str] = None) -> List[str]:
         """扫描所有目标 agent 的 sessions.json，返回 jsonl 文件路径列表
+
+        Args:
+            folder_path: 可选扫描目录（本采集器以配置的 agents_dir 为主）
 
         Returns:
             jsonl 文件路径列表
@@ -89,6 +92,11 @@ class OpenClawCollector:
 
         logger.info(f"[OpenClawCollector] 扫描完成，找到 {len(jsonl_files)} 个文件：{jsonl_files}")
         return jsonl_files
+
+    @staticmethod
+    def can_parse(file_path: str) -> bool:
+        """OpenClaw 采集器仅处理 .jsonl 会话文件"""
+        return file_path.endswith(".jsonl")
 
     def parse(self, file_path: str) -> Optional[Dict[str, Any]]:
         """读取 jsonl 文件，解析为标准格式
@@ -265,29 +273,10 @@ class OpenClawCollector:
         return metadata
 
 
-collector_plugin = None
-
-
-def on_load():
-    global collector_plugin
-    import os
-    import yaml
-
-    logger.info("[OpenClawCollector] Plugin loaded")
-
-    # 从 plugin.yaml 读取配置
-    plugin_yaml_path = os.path.join(os.path.dirname(__file__), 'plugin.yaml')
-    config = {}
-    if os.path.exists(plugin_yaml_path):
-        with open(plugin_yaml_path, 'r', encoding='utf-8') as f:
-            plugin_data = yaml.safe_load(f)
-            config = plugin_data.get('config', {})
-
-    agents_dir = os.getenv("OPENCLAW_AGENTS_DIR") or config.get("agents_dir", "")
-    if agents_dir:
-        config["agents_dir"] = agents_dir
-    collector_plugin = OpenClawCollector(config)
-
-
-def get_collector():
-    return collector_plugin
+def build_collector(config: Optional[Dict[str, Any]] = None, agents_dir: Optional[str] = None) -> OpenClawCollector:
+    """Construct an OpenClawCollector from plugin manifest config and runtime settings."""
+    merged: Dict[str, Any] = dict(config or {})
+    resolved_dir = agents_dir or os.getenv("OPENCLAW_AGENTS_DIR") or merged.get("agents_dir", "")
+    if resolved_dir:
+        merged["agents_dir"] = resolved_dir
+    return OpenClawCollector(merged)

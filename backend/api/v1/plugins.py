@@ -1,41 +1,50 @@
 # @file backend/api/v1/plugins.py
-# @brief Plugins API 路由
-# @create 2026-03-25
+# @brief Plugins API routes with AppContainer dependency injection
 
-from fastapi import APIRouter
-from core import plugin_manager
-from api.v1.common import ok, not_found, bad_request
+from fastapi import APIRouter, Depends
+
+from api.v1.common import bad_request, not_found, ok
+from core.dependencies import get_plugin_manager
+from core.plugin_manager import PluginManager
 
 router = APIRouter()
 
 
-def _set_plugin_enabled(key: str, enabled: bool) -> dict:
-    """启停插件：不存在 404；存在但持久化失败（如只读挂载）返回 400"""
-    if key not in plugin_manager.plugins:
+def _set_plugin_enabled(plugins: PluginManager, key: str, enabled: bool) -> dict:
+    if key not in plugins.plugins:
         raise not_found("Plugin not found")
-    if not plugin_manager.set_enabled(key, enabled):
+    if not plugins.set_enabled(key, enabled):
         raise bad_request("Failed to persist plugin state (plugins.yaml may be read-only)")
     return ok()
 
 
 @router.get("/plugins")
-def get_plugins() -> dict:
-    plugins = plugin_manager.get_all()
-    return {"plugins": plugins}
+def get_plugins(
+    plugins: PluginManager = Depends(get_plugin_manager),
+) -> dict:
+    return {"plugins": plugins.get_all()}
 
 
 @router.get("/plugins/{plugin_type}")
-def get_plugins_by_type(plugin_type: str) -> dict:
-    plugins = plugin_manager.get_all()
-    filtered = [p for p in plugins if p.get("plugin_type") == plugin_type]
+def get_plugins_by_type(
+    plugin_type: str,
+    plugins: PluginManager = Depends(get_plugin_manager),
+) -> dict:
+    filtered = [p for p in plugins.get_all() if p.get("plugin_type") == plugin_type]
     return {"plugins": filtered}
 
 
 @router.post("/plugins/enable")
-def enable_plugin(key: str) -> dict:
-    return _set_plugin_enabled(key, True)
+def enable_plugin(
+    key: str,
+    plugins: PluginManager = Depends(get_plugin_manager),
+) -> dict:
+    return _set_plugin_enabled(plugins, key, True)
 
 
 @router.post("/plugins/disable")
-def disable_plugin(key: str) -> dict:
-    return _set_plugin_enabled(key, False)
+def disable_plugin(
+    key: str,
+    plugins: PluginManager = Depends(get_plugin_manager),
+) -> dict:
+    return _set_plugin_enabled(plugins, key, False)

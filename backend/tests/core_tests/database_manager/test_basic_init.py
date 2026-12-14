@@ -1,9 +1,7 @@
 # @file backend/tests/core_tests/database_manager/test_basic_init.py
-# @brief DatabaseManager 基础初始化测试
-# @create 2026-03-27
+# @brief DatabaseManager initialization lifecycle tests
 
 import os
-import argparse
 
 import pytest
 
@@ -18,18 +16,14 @@ class TestDatabaseManagerBasicInit:
         if self.manager.connection:
             self.manager.close()
 
-    def test_register_arguments(self):
-        parser = argparse.ArgumentParser()
-        self.manager.register_arguments(parser)
-
-    def test_init_creates_tables(self, args_with_db_path):
-        self.manager.init(args_with_db_path)
+    def test_init_creates_tables(self, temp_db_path):
+        self.manager.initialize(temp_db_path)
 
         assert self.manager.connection is not None
-        assert os.path.exists(args_with_db_path.db_path)
+        assert os.path.exists(temp_db_path)
 
-    def test_close(self, args_with_db_path):
-        self.manager.init(args_with_db_path)
+    def test_close(self, temp_db_path):
+        self.manager.initialize(temp_db_path)
         assert self.manager.connection is not None
 
         self.manager.close()
@@ -37,24 +31,17 @@ class TestDatabaseManagerBasicInit:
 
     def test_init_creates_parent_dir(self, tmp_path):
         db_path = tmp_path / "data" / "db" / "test.db"
-        args = argparse.Namespace(db_path=str(db_path))
 
-        self.manager.init(args)
+        self.manager.initialize(db_path)
         assert db_path.exists()
         self.manager.close()
 
-    def test_uses_setting_manager_fallback(self):
-        from core import setting_manager
-        original = setting_manager.config.get("DB_PATH")
-        setting_manager.config["DB_PATH"] = "/tmp/fallback.db"
-
-        args = argparse.Namespace()
-        self.manager.init(args)
-        assert self.manager.db_path == "/tmp/fallback.db"
-        self.manager.close()
-
-        if original is not None:
-            setting_manager.config["DB_PATH"] = original
+    def test_context_manager_lifecycle(self, tmp_path):
+        db_path = tmp_path / "ctx.db"
+        with DatabaseManager(db_path) as manager:
+            assert manager.connection is not None
+            assert db_path.exists()
+        assert manager.connection is None
 
     def test__initialize_tables_raises_when_no_connection(self):
         with pytest.raises(RuntimeError, match="数据库未初始化"):

@@ -1,115 +1,66 @@
 # @file backend/tests/core_tests/plugin_manager/test_plugin_types.py
-# @brief PluginManager 不同插件类型加载测试
-# @create 2026-03-27
+# @brief PluginManager plugin layout discovery tests
 
-import os
 import yaml
 
-from core import setting_manager
 from core.plugin_manager import PluginManager
 
 
 class TestPluginManagerPluginTypes:
-    def setup_method(self):
-        self.original_plugins_dir = setting_manager.get("PLUGINS_DIR")
-        self.manager = None
+    def test_init_with_plugins(self, temp_plugins_dir, plugin_yaml_content):
+        plugin_dir = temp_plugins_dir / "collectors" / "test-plugin"
+        plugin_dir.mkdir(parents=True)
+        (plugin_dir / "plugin.yaml").write_text(plugin_yaml_content, encoding="utf-8")
+        (temp_plugins_dir / "plugins.yaml").write_text(
+            yaml.safe_dump({"plugins": {"collectors/test-plugin": {"enabled": True}}}),
+            encoding="utf-8",
+        )
 
-    def teardown_method(self):
-        setting_manager.set("PLUGINS_DIR", self.original_plugins_dir or "")
+        manager = PluginManager(plugins_dir=temp_plugins_dir)
+        manager.discover()
+        assert len(manager.plugins) == 1
+        assert "collectors/test-plugin" in manager.plugins
 
-    def test_init_with_plugins(self, args_minimal, temp_plugins_dir, plugin_yaml_content):
-        plugins_dir = str(temp_plugins_dir)
-        os.makedirs(os.path.join(plugins_dir, "collectors", "test-plugin"))
-        with open(os.path.join(plugins_dir, "collectors", "test-plugin", "plugin.yaml"), "w") as f:
-            f.write(plugin_yaml_content)
+    def test_py_file_plugin(self, temp_plugins_dir):
+        (temp_plugins_dir / "test_plugin.py").write_text("# Test plugin\n", encoding="utf-8")
+        (temp_plugins_dir / "plugins.yaml").write_text(
+            yaml.safe_dump({"plugins": {"test_plugin": {"enabled": True, "path": "test_plugin.py"}}}),
+            encoding="utf-8",
+        )
 
-        with open(os.path.join(plugins_dir, "plugins.yaml"), "w") as f:
-            yaml.dump({
-                "plugins": {
-                    "collectors/test-plugin": {
-                        "enabled": True
-                    }
-                }
-            }, f)
+        manager = PluginManager(plugins_dir=temp_plugins_dir)
+        manager.discover()
+        assert len(manager.plugins) == 1
+        assert manager.plugins["test_plugin"]["type"] == "unknown"
 
-        setting_manager.set("PLUGINS_DIR", plugins_dir)
-        args_minimal.plugins_dir = str(plugins_dir)
-        self.manager = PluginManager()
-        self.manager.init(args_minimal)
+    def test_absolute_path_plugin(self, temp_plugins_dir):
+        plugin_dir = temp_plugins_dir / "myplugin"
+        plugin_dir.mkdir()
+        (plugin_dir / "plugin.yaml").write_text(
+            yaml.safe_dump({"name": "My Plugin", "type": "collector"}),
+            encoding="utf-8",
+        )
+        (temp_plugins_dir / "plugins.yaml").write_text(
+            yaml.safe_dump({"plugins": {"myplugin": {"enabled": True, "path": str(plugin_dir)}}}),
+            encoding="utf-8",
+        )
 
-        assert len(self.manager.plugins) == 1
-        assert "collectors/test-plugin" in self.manager.plugins
+        manager = PluginManager(plugins_dir=temp_plugins_dir)
+        manager.discover()
+        assert manager.plugins["myplugin"]["name"] == "My Plugin"
 
-    def test_py_file_plugin(self, args_minimal, temp_plugins_dir):
-        plugins_dir = str(temp_plugins_dir)
-        py_path = os.path.join(plugins_dir, "test_plugin.py")
-        with open(py_path, "w") as f:
-            f.write("# Test plugin\n")
+    def test_default_path_implicit(self, temp_plugins_dir):
+        plugin_dir = temp_plugins_dir / "test_default"
+        plugin_dir.mkdir()
+        (plugin_dir / "plugin.yaml").write_text(
+            yaml.safe_dump({"name": "Test Default", "type": "collector"}),
+            encoding="utf-8",
+        )
+        (temp_plugins_dir / "plugins.yaml").write_text(
+            yaml.safe_dump({"plugins": {"test_default": {"enabled": True}}}),
+            encoding="utf-8",
+        )
 
-        with open(os.path.join(plugins_dir, "plugins.yaml"), "w") as f:
-            yaml.dump({
-                "plugins": {
-                    "test_plugin": {
-                        "enabled": True,
-                        "path": "test_plugin.py"
-                    }
-                }
-            }, f)
-
-        setting_manager.set("PLUGINS_DIR", plugins_dir)
-        args_minimal.plugins_dir = plugins_dir
-        self.manager = PluginManager()
-        self.manager.init(args_minimal)
-
-        assert len(self.manager.plugins) == 1
-        assert "test_plugin" in self.manager.plugins
-        assert self.manager.plugins["test_plugin"]["type"] == "unknown"
-
-    def test_absolute_path_plugin(self, args_minimal, temp_plugins_dir):
-        plugins_dir = str(temp_plugins_dir)
-        plugin_dir = os.path.join(plugins_dir, "myplugin")
-        os.makedirs(plugin_dir)
-        with open(os.path.join(plugin_dir, "plugin.yaml"), "w") as f:
-            yaml.dump({"name": "My Plugin", "type": "collector"}, f)
-
-        with open(os.path.join(plugins_dir, "plugins.yaml"), "w") as f:
-            yaml.dump({
-                "plugins": {
-                    "myplugin": {
-                        "enabled": True,
-                        "path": os.path.join(plugins_dir, "myplugin")
-                    }
-                }
-            }, f)
-
-        setting_manager.set("PLUGINS_DIR", plugins_dir)
-        args_minimal.plugins_dir = plugins_dir
-        self.manager = PluginManager()
-        self.manager.init(args_minimal)
-
-        assert len(self.manager.plugins) == 1
-        assert self.manager.plugins["myplugin"]["name"] == "My Plugin"
-
-    def test_default_path_implicit(self, args_minimal, temp_plugins_dir):
-        plugins_dir = str(temp_plugins_dir)
-        plugin_dir = os.path.join(plugins_dir, "test_default")
-        os.makedirs(plugin_dir)
-        with open(os.path.join(plugin_dir, "plugin.yaml"), "w") as f:
-            yaml.dump({"name": "Test Default", "type": "collector"}, f)
-
-        with open(os.path.join(plugins_dir, "plugins.yaml"), "w") as f:
-            yaml.dump({
-                "plugins": {
-                    "test_default": {
-                        "enabled": True
-                    }
-                }
-            }, f)
-
-        setting_manager.set("PLUGINS_DIR", plugins_dir)
-        args_minimal.plugins_dir = plugins_dir
-        self.manager = PluginManager()
-        self.manager.init(args_minimal)
-
-        assert len(self.manager.plugins) == 1
-        assert "test_default" in self.manager.plugins
+        manager = PluginManager(plugins_dir=temp_plugins_dir)
+        manager.discover()
+        assert "test_default" in manager.plugins

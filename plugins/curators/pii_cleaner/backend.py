@@ -82,6 +82,11 @@ def clean_session_content(data: Any) -> Any:
     return data
 
 
-def on_load():
-    """插件加载回调"""
-    logger.info("✓ [PIICleaner] 隐私脱敏插件已初始化就绪，自动防护 API 密钥与手机号等敏感资产")
+class PIISanitizer:
+    """Typed SessionSanitizer implementation that redacts PII and secrets."""
+
+    name = "pii_cleaner"
+
+    def sanitize(self, data: dict) -> dict:
+        cleaned = clean_session_content(data)
+        return cleaned if isinstance(cleaned, dict) else data

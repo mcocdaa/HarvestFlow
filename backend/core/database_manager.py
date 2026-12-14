@@ -2,17 +2,13 @@
 # @brief 数据库管理器 - 封装所有数据库操作，基于 1 写 + 4~8 读连接池架构
 # @create 2026-03-22
 
-import os
 import sqlite3
 import json
 import logging
 import threading
 from pathlib import Path
 from typing import Optional, List, Dict, Any
-import argparse
 
-from core import hook_manager
-from core import setting_manager
 from core.constants import (
     MAX_PAGE_SIZE,
     DEFAULT_PAGE_SIZE,
@@ -23,51 +19,19 @@ from core.db import DatabasePool, encode_cursor, decode_cursor
 
 
 class DatabaseManager:
-    """数据库管理器
+    """SQLite database manager backed by a 1-writer + 4..8-reader connection pool."""
 
-    职责：
-    1. 管理 SQLite 数据库读写分离连接池 (1 写连接 + 4~8 读连接池)
-    2. 初始化数据库表结构与复合索引
-    3. 封装所有数据库业务操作（外部不允许调用 raw SQL）
-    4. 支持传统分页与 Keyset 游标分页
-
-    使用流程：
-    1. register_arguments(parser) 注册参数
-    2. init(args) 初始化
-    """
-
-    @hook_manager.wrap_hooks("database_manager_construct_before", "database_manager_construct_after")
-    def __init__(self):
+    def __init__(self, db_path: str | Path = "./data/db/harvestflow.db"):
         self.logger = logging.getLogger(__name__)
-        self.db_path: str = ""
+        self.db_path: str = str(db_path)
         self._pool: Optional[DatabasePool] = None
         self.connection: Optional[sqlite3.Connection] = None
         self._write_lock = threading.RLock()
 
-    @hook_manager.wrap_hooks(after="database_manager_register_arguments")
-    def register_arguments(self, parser: argparse.ArgumentParser):
-        """注册 argparse 参数
-
-        Args:
-            parser: argparse.ArgumentParser 实例
-        """
-        group = parser.add_argument_group("Database", "Database Settings")
-
-        group.add_argument(
-            "--db-path",
-            type=str,
-            default=os.getenv("DB_PATH", "./data/db/harvestflow.db"),
-            help="数据库路径 (默认: ./data/db/harvestflow.db)"
-        )
-
-    @hook_manager.wrap_hooks("database_manager_initialize_before", "database_manager_initialize_after")
-    def init(self, args: argparse.Namespace):
-        """初始化数据库连接池与表结构
-
-        Args:
-            args: 解析后的参数
-        """
-        self.db_path = getattr(args, 'db_path', setting_manager.get("DB_PATH", "./data/db/harvestflow.db"))
+    def initialize(self, db_path: Optional[str | Path] = None) -> None:
+        """Open the SQLite connection pool and initialize tables and indexes."""
+        if db_path is not None:
+            self.db_path = str(db_path)
 
         if self._pool:
             self.close()
@@ -79,7 +43,15 @@ class DatabaseManager:
         self._write_lock = self._pool._write_lock
 
         self._initialize_tables()
-        self.logger.info(f"✓ 数据库连接池已建立 (1 写 + 4~8 读): {self.db_path}")
+        self.logger.info("Database pool initialized (1 writer + 4-8 readers): %s", self.db_path)
+
+    def __enter__(self) -> "DatabaseManager":
+        if not self._pool:
+            self.initialize()
+        return self
+
+    def __exit__(self, exc_type, exc_val, exc_tb) -> None:
+        self.close()
 
     def _initialize_tables(self):
         """初始化数据库表结构与复合索引"""
@@ -607,6 +579,3 @@ class DatabaseManager:
         for key in ("tags", "tools_used", "content", "review_meta"):
             self._deserialize_json_field(session, key)
         return session
-
-
-database_manager = DatabaseManager()

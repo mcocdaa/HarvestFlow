@@ -1,140 +1,106 @@
 # @file backend/tests/managers_tests/collector_manager/test_import.py
-# @brief CollectorManager 导入会话测试
-# @create 2026-03-27
+# @brief CollectorManager import tests
 
 import json
-
+from unittest.mock import MagicMock
 
 from managers.collector_manager import CollectorManager
 
 
 class TestCollectorManagerImport:
-    def setup_method(self):
-        self.manager = CollectorManager()
+    def test_import_session_success(self, tmp_path):
+        sessions = MagicMock()
+        sessions.create_session.side_effect = lambda d: d
+        manager = CollectorManager(sessions=sessions, data_dir=tmp_path)
 
-    def test_import_session_success(self, tmp_path, monkeypatch):
-        from managers import session_manager
+        source_file = tmp_path / "test.json"
+        source_file.write_text(json.dumps({"session_id": "test-import", "messages": []}), encoding="utf-8")
 
-        source_dir = tmp_path / "source"
-        source_dir.mkdir()
-        source_file = source_dir / "test.json"
-        with open(source_file, "w") as f:
-            json.dump({"session_id": "test-import", "messages": []}, f)
-
-        def mock_create(session_data):
-            return session_data
-
-        monkeypatch.setattr(session_manager, "create_session", mock_create)
-
-        result = self.manager.import_session(str(source_file))
-
-        assert result is not None
+        result = manager.import_session(str(source_file))
         assert result == "test-import"
 
     def test_import_session_parse_fails_returns_none(self, tmp_path):
-        source_dir = tmp_path / "source"
-        source_dir.mkdir()
-        source_file = source_dir / "bad.json"
-        with open(source_file, "w") as f:
-            f.write("bad")
+        manager = CollectorManager(sessions=MagicMock(), data_dir=tmp_path)
+        source_file = tmp_path / "bad.json"
+        source_file.write_text("bad", encoding="utf-8")
+        assert manager.import_session(str(source_file)) is None
 
-        result = self.manager.import_session(str(source_file))
-        assert result is None
-
-    def test_import_all_returns_correct_counts(self, tmp_path, monkeypatch):
-        from managers import session_manager
+    def test_import_all_returns_correct_counts(self, tmp_path):
+        sessions = MagicMock()
+        sessions.get_session.return_value = None
+        sessions.create_session.side_effect = lambda d: d
+        manager = CollectorManager(sessions=sessions, data_dir=tmp_path)
 
         source_dir = tmp_path / "source"
         source_dir.mkdir()
         for i in range(3):
-            with open(source_dir / f"{i}.json", "w") as f:
-                json.dump({"session_id": f"test-{i}", "messages": []}, f)
+            (source_dir / f"{i}.json").write_text(
+                json.dumps({"session_id": f"test-{i}", "messages": []}),
+                encoding="utf-8",
+            )
 
-        def mock_create(session_data):
-            return session_data
-
-        monkeypatch.setattr(session_manager, "create_session", mock_create)
-        monkeypatch.setattr(session_manager, "get_session", lambda sid: None)
-
-        result = self.manager.import_all(str(source_dir))
-
+        result = manager.import_all(str(source_dir))
         assert result["total"] == 3
         assert result["imported"] == 3
         assert result["failed"] == 0
         assert result["skipped"] == 0
 
-    def test_import_all_mixed_success_and_failure(self, tmp_path, monkeypatch):
-        from managers import session_manager
+    def test_import_all_mixed_success_and_failure(self, tmp_path):
+        sessions = MagicMock()
+        sessions.get_session.return_value = None
+        sessions.create_session.side_effect = lambda d: d
+        manager = CollectorManager(sessions=sessions, data_dir=tmp_path)
 
         source_dir = tmp_path / "source"
         source_dir.mkdir()
         for i in range(2):
-            with open(source_dir / f"{i}.json", "w") as f:
-                json.dump({"session_id": f"test-{i}", "messages": []}, f)
-        with open(source_dir / "bad.json", "w") as f:
-            f.write("bad json")
+            (source_dir / f"{i}.json").write_text(
+                json.dumps({"session_id": f"test-{i}", "messages": []}),
+                encoding="utf-8",
+            )
+        (source_dir / "bad.json").write_text("bad json", encoding="utf-8")
 
-        def mock_create(session_data):
-            return session_data
-
-        monkeypatch.setattr(session_manager, "create_session", mock_create)
-        monkeypatch.setattr(session_manager, "get_session", lambda sid: None)
-
-        result = self.manager.import_all(str(source_dir))
-
+        result = manager.import_all(str(source_dir))
         assert result["total"] == 3
         assert result["imported"] == 2
         assert result["failed"] == 1
         assert result["skipped"] == 0
 
     def test_import_all_no_files_returns_zero(self, tmp_path):
+        manager = CollectorManager(sessions=MagicMock(), data_dir=tmp_path)
         source_dir = tmp_path / "empty"
         source_dir.mkdir()
 
-        result = self.manager.import_all(str(source_dir))
-
+        result = manager.import_all(str(source_dir))
         assert result["total"] == 0
         assert result["imported"] == 0
         assert result["failed"] == 0
         assert result["skipped"] == 0
 
-    def test_import_all_includes_session_ids_and_failed_files(self, tmp_path, monkeypatch):
-        from managers import session_manager
+    def test_import_all_includes_session_ids_and_failed_files(self, tmp_path):
+        sessions = MagicMock()
+        sessions.get_session.return_value = None
+        sessions.create_session.side_effect = lambda d: d
+        manager = CollectorManager(sessions=sessions, data_dir=tmp_path)
 
         source_dir = tmp_path / "source"
         source_dir.mkdir()
         for i in range(2):
-            with open(source_dir / f"{i}.json", "w") as f:
-                f.write("{\"session_id\": \"test-{i}\"}")
-        with open(source_dir / "bad.json", "w") as f:
-            f.write("bad json")
+            (source_dir / f"{i}.json").write_text(json.dumps({"session_id": f"test-{i}"}), encoding="utf-8")
+        (source_dir / "bad.json").write_text("bad json", encoding="utf-8")
 
-        def mock_create(session_data):
-            return session_data
-
-        monkeypatch.setattr(session_manager, "create_session", mock_create)
-        monkeypatch.setattr(session_manager, "get_session", lambda sid: None)
-
-        result = self.manager.import_all(str(source_dir))
-
+        result = manager.import_all(str(source_dir))
         assert len(result["session_ids"]) == 2
         assert len(result["failed_files"]) == 1
         assert "bad.json" in result["failed_files"][0]
-        assert len(result.get("skipped_ids", [])) == 0
+        assert result["skipped_ids"] == []
 
-    def test_import_session_returns_none_when_create_fails(self, tmp_path, monkeypatch):
-        from managers import session_manager
+    def test_import_session_returns_none_when_create_fails(self, tmp_path):
+        sessions = MagicMock()
+        sessions.create_session.side_effect = RuntimeError("Database connection failed")
+        manager = CollectorManager(sessions=sessions, data_dir=tmp_path)
 
-        source_dir = tmp_path / "source"
-        source_dir.mkdir()
-        source_file = source_dir / "test.json"
-        with open(source_file, "w") as f:
-            f.write("{\"session_id\": \"test-fail\", \"messages\": []}")
+        source_file = tmp_path / "test.json"
+        source_file.write_text('{"session_id": "test-fail", "messages": []}', encoding="utf-8")
 
-        def mock_create(session_data):
-            raise RuntimeError("Database connection failed")
-
-        monkeypatch.setattr(session_manager, "create_session", mock_create)
-
-        result = self.manager.import_session(str(source_file))
-        assert result is None
+        assert manager.import_session(str(source_file)) is None

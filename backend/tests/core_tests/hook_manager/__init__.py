@@ -1,1 +1,0 @@
-# Hook manager tests package
