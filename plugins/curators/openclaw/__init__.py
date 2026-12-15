@@ -1,9 +1,11 @@
 # @file plugins/curators/openclaw/__init__.py
-# @brief OpenClaw 审核器插件入口
-# @create 2026-08-11
+# @brief OpenClaw curator plugin entrypoint (typed SessionScorer registration)
 
-from plugins.curators.openclaw.hooks import *          # noqa: F401,F403
-from plugins.curators.openclaw.backend import on_load  # noqa: F401
-from plugins.common import call_on_load
+from core.protocols import PluginContext, PluginRegistry
+from plugins.curators.openclaw.backend import OpenClawCurator
 
-call_on_load(on_load, "[OpenClawCurator]")
+__all__ = ["OpenClawCurator", "register"]
+
+
+def register(registry: PluginRegistry, context: PluginContext) -> None:
+    registry.register_scorer(context.plugin_key, OpenClawCurator(context.config))

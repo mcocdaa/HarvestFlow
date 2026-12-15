@@ -1,137 +1,119 @@
 # @file backend/tests/core_tests/plugin_manager/test_register_hooks.py
-# @brief PluginManager 注册钩子测试
-# @create 2026-03-27
+# @brief PluginManager typed registration and structured YAML toggling tests
 
-import os
 import yaml
-import argparse
 
-from core import setting_manager
 from core.plugin_manager import PluginManager
+from core.protocols import PluginRegistry
 
 
-class TestPluginManagerRegisterHooks:
-    def setup_method(self):
-        self.original_plugins_dir = setting_manager.get("PLUGINS_DIR")
-        self.manager = None
-
-    def teardown_method(self):
-        setting_manager.set("PLUGINS_DIR", self.original_plugins_dir or "")
-
-    def test_register_arguments(self):
-        self.manager = PluginManager()
-        parser = argparse.ArgumentParser()
-        self.manager.register_arguments(parser)
-
-    def test_get_all_returns_all_plugins(self, args_minimal):
-        setting_manager.set("PLUGINS_DIR", "")
-        manager = PluginManager()
+class TestPluginManagerTypedRegistration:
+    def test_get_all_returns_all_plugins(self):
+        manager = PluginManager(plugins_dir=None)
         manager.plugins = {
             "collectors/test1": {
-                "name": "Test 1", "enabled": True,
-                "manifest": {"name": "Test Plugin 1", "type": "collector", "version": "1.0", "description": "desc1", "author": "author1"}
+                "name": "Test 1",
+                "enabled": True,
+                "manifest": {
+                    "name": "Test Plugin 1",
+                    "type": "collector",
+                    "version": "1.0",
+                    "description": "desc1",
+                    "author": "author1",
+                },
             },
             "services/test2": {
-                "name": "Test 2", "enabled": False,
-                "manifest": {"name": "Test Plugin 2", "type": "service", "version": "2.0", "description": "desc2", "author": "author2"}
-            }
+                "name": "Test 2",
+                "enabled": False,
+                "manifest": {
+                    "name": "Test Plugin 2",
+                    "type": "service",
+                    "version": "2.0",
+                    "description": "desc2",
+                    "author": "author2",
+                },
+            },
         }
 
         result = manager.get_all()
         assert len(result) == 2
         assert result[0]["key"] == "collectors/test1"
         assert result[0]["plugin_type"] == "collectors"
-        assert result[0]["enabled"]
-        assert result[0]["name"] == "Test Plugin 1"
-        assert result[1]["key"] == "services/test2"
-        assert not result[1]["enabled"]
+        assert result[0]["enabled"] is True
+        assert result[1]["enabled"] is False
 
-    def test_register_hooks_no_plugins_dir(self, args_minimal):
-        setting_manager.set("PLUGINS_DIR", "")
-        manager = PluginManager()
-        manager.plugins_dir = None
-        manager.register_hooks()
+    def test_load_enabled_invokes_typed_register_and_toggles_single_plugin(self, temp_plugins_dir):
+        plugin_a = temp_plugins_dir / "curators" / "alpha"
+        plugin_a.mkdir(parents=True)
+        (plugin_a / "plugin.yaml").write_text(
+            yaml.safe_dump({"name": "Alpha", "type": "curator", "version": "1.0.0"}),
+            encoding="utf-8",
+        )
+        (plugin_a / "__init__.py").write_text(
+            "LOAD_COUNT = 0\n"
+            "class AlphaScorer:\n"
+            "    name = 'alpha'\n"
+            "    def score(self, content):\n"
+            "        return {'score': 4}\n"
+            "def register(registry, context):\n"
+            "    global LOAD_COUNT\n"
+            "    LOAD_COUNT += 1\n"
+            "    registry.register_scorer(context.plugin_key, AlphaScorer())\n",
+            encoding="utf-8",
+        )
 
-        assert len(manager.loaded_plugins) == 0
+        plugin_b = temp_plugins_dir / "curators" / "beta"
+        plugin_b.mkdir(parents=True)
+        (plugin_b / "plugin.yaml").write_text(
+            yaml.safe_dump({"name": "Beta", "type": "curator", "version": "1.0.0"}),
+            encoding="utf-8",
+        )
+        (plugin_b / "__init__.py").write_text(
+            "class BetaScorer:\n"
+            "    name = 'beta'\n"
+            "    def score(self, content):\n"
+            "        return {'score': 5}\n"
+            "def register(registry, context):\n"
+            "    registry.register_scorer(context.plugin_key, BetaScorer())\n",
+            encoding="utf-8",
+        )
 
-    def test_register_hooks_loads_py_file(self, args_minimal, temp_plugins_dir):
-        plugins_dir = str(temp_plugins_dir)
-        py_path = os.path.join(plugins_dir, "test_module.py")
-        with open(py_path, "w") as f:
-            f.write("TEST_VAR = 42\n")
+        # Put sibling keys before `enabled` (which fragile regex toggling failed on)
+        (temp_plugins_dir / "plugins.yaml").write_text(
+            "plugins:\n"
+            "  curators/alpha:\n"
+            "    path: curators/alpha\n"
+            "    enabled: true\n"
+            "  curators/beta:\n"
+            "    path: curators/beta\n"
+            "    enabled: false\n",
+            encoding="utf-8",
+        )
 
-        with open(os.path.join(plugins_dir, "plugins.yaml"), "w") as f:
-            yaml.dump({
-                "plugins": {
-                    "test_module": {
-                        "enabled": True,
-                        "path": "test_module.py"
-                    }
-                }
-            }, f)
+        registry = PluginRegistry()
+        manager = PluginManager(plugins_dir=temp_plugins_dir, registry=registry)
+        manager.discover()
+        manager.load_enabled()
 
-        setting_manager.set("PLUGINS_DIR", plugins_dir)
-        args_minimal.plugins_dir = plugins_dir
-        self.manager = PluginManager()
-        self.manager.init(args_minimal)
-        self.manager.register_hooks()
+        assert [s.name for s in registry.scorers] == ["alpha"]
+        alpha_mod = manager.plugin_modules["curators/alpha"]
+        assert alpha_mod.LOAD_COUNT == 1
 
-        assert len(self.manager.loaded_plugins) == 1
-        assert "test_module" in self.manager.plugin_modules
-        assert self.manager.plugin_modules["test_module"].TEST_VAR == 42
+        # Enabling beta loads ONLY beta without reloading alpha
+        assert manager.set_enabled("curators/beta", True) is True
+        assert sorted(s.name for s in registry.scorers) == ["alpha", "beta"]
+        assert alpha_mod.LOAD_COUNT == 1
 
-    def test_register_hooks_no_init_py(self, args_minimal, temp_plugins_dir):
-        plugins_dir = temp_plugins_dir
-        plugin_dir = os.path.join(plugins_dir, "test_plugin")
-        os.makedirs(plugin_dir)
+        persisted = yaml.safe_load((temp_plugins_dir / "plugins.yaml").read_text(encoding="utf-8"))
+        assert persisted["plugins"]["curators/beta"]["enabled"] is True
+        assert persisted["plugins"]["curators/beta"]["path"] == "curators/beta"
 
-        with open(os.path.join(plugins_dir, "plugins.yaml"), "w") as f:
-            yaml.dump({
-                "plugins": {
-                    "test_plugin": {
-                        "enabled": True,
-                        "path": "test_plugin"
-                    }
-                }
-            }, f)
+        # Disabling beta unregisters ONLY beta
+        assert manager.set_enabled("curators/beta", False) is True
+        assert [s.name for s in registry.scorers] == ["alpha"]
 
-        setting_manager.set("PLUGINS_DIR", str(plugins_dir))
-        args_minimal.plugins_dir = str(plugins_dir)
-        self.manager = PluginManager()
-        self.manager.init(args_minimal)
-        self.manager.register_hooks()
-
-        assert len(self.manager.loaded_plugins) == 0
-
-    def test_register_hooks_import_error(self, args_minimal, temp_plugins_dir):
-        plugins_dir = temp_plugins_dir
-        py_path = os.path.join(plugins_dir, "bad_plugin.py")
-        with open(py_path, "w") as f:
-            f.write("import nonexistent_module_that_does_not_exist\n")
-
-        with open(os.path.join(plugins_dir, "plugins.yaml"), "w") as f:
-            yaml.dump({
-                "plugins": {
-                    "bad_plugin": {
-                        "enabled": True,
-                        "path": "bad_plugin.py"
-                    }
-                }
-            }, f)
-
-        setting_manager.set("PLUGINS_DIR", str(plugins_dir))
-        args_minimal.plugins_dir = str(plugins_dir)
-        self.manager = PluginManager()
-        self.manager.init(args_minimal)
-        self.manager.register_hooks()
-
-        assert len(self.manager.loaded_plugins) == 0
-
-    def test_get_all_includes_disabled_plugins(self, args_minimal, tmp_path):
-        """get_all 应包含禁用的插件，并标记 enabled=False"""
-        from core import setting_manager as sm
-        sm.set("PLUGINS_DIR", "")
-        pm = PluginManager()
+    def test_get_all_includes_disabled_plugins(self, tmp_path):
+        pm = PluginManager(plugins_dir=None)
         pm.plugins["test/disabled"] = {
             "enabled": False,
             "path": str(tmp_path),
@@ -140,7 +122,6 @@ class TestPluginManagerRegisterHooks:
             "manifest": {"name": "Disabled Plugin", "version": "0.1", "description": "test"},
         }
         all_plugins = pm.get_all()
-        disabled = [p for p in all_plugins if p["key"] == "test/disabled"]
-        assert len(disabled) == 1
-        assert disabled[0]["enabled"] is False
-        assert disabled[0]["version"] == "0.1"
+        assert len(all_plugins) == 1
+        assert all_plugins[0]["enabled"] is False
+        assert all_plugins[0]["version"] == "0.1"

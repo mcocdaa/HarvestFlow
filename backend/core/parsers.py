@@ -24,8 +24,8 @@ def parse_json_file(file_path: str) -> Optional[Dict]:
         会话数据字典，解析失败返回 None
 
     Note:
-        .jsonl 文件的解析由采集器插件负责（如 openclaw 采集器经
-        collector_manager_parse_before 钩子接入），核心层不再内置。
+        .jsonl 文件的解析由实现 SessionCollector 协议的采集器插件负责
+        （如 openclaw 采集器），核心层仅内置标准 .json 解析。
     """
     try:
         with open(file_path, 'r', encoding='utf-8') as f:

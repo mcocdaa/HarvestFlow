@@ -1,18 +1,14 @@
 # @file backend/api/v1/__init__.py
-# @brief API v1 模块路由汇总
-# @create 2026-03-22
+# @brief Explicit API v1 router assembly (no silent dynamic scanning)
 
 from fastapi import APIRouter
-from pathlib import Path
-from core.router_loader import include_routers_from_directory
 
-router = APIRouter()
+from api.v1 import collector, curator, exporter, plugins, reviewer, session
 
-include_routers_from_directory(
-    parent_router=router,
-    package_name=__package__,
-    directory_path=Path(__file__).parent,
-    auto_tag=True,
-    auto_prefix=False,
-    skip_modules=[],
-)
+router = APIRouter(prefix="/v1")
+router.include_router(collector.router, tags=["collector"])
+router.include_router(curator.router, tags=["curator"])
+router.include_router(exporter.router, tags=["exporter"])
+router.include_router(plugins.router, tags=["plugins"])
+router.include_router(reviewer.router, tags=["reviewer"])
+router.include_router(session.router, tags=["session"])

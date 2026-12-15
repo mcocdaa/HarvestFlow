@@ -1,109 +1,139 @@
 # @file backend/core/plugin_manager.py
-# @brief 插件管理器 - 负责插件注册和加载
-# @create 2026-03-26
+# @brief Explicit plugin discovery, typed registration, and structured YAML state persistence
 
-import os
-import re
-import sys
-import yaml
-import logging
-import threading
+from __future__ import annotations
+
 import importlib
 import importlib.util
+import logging
+import os
+import sys
+import tempfile
+import threading
 from pathlib import Path
-from typing import Dict, List, Any, Optional
-import argparse
+from typing import Any, Dict, List, Optional
 
-from core import hook_manager
-from core import setting_manager
+import yaml
+
+from core.protocols import PluginContext, PluginRegistry
+from core.settings import ROOT_DIR, Settings
 
 
 class PluginManager:
-    """插件管理器
+    """Manages plugin discovery, typed registration, and structured plugins.yaml updates.
 
-    职责：
-    1. 扫描并注册插件
-    2. 加载插件后端代码
-    3. 管理插件生命周期
+    No filesystem I/O occurs at import time or in __init__; call discover() and
+    load_enabled() explicitly during AppContainer construction.
     """
 
-    @hook_manager.wrap_hooks("plugin_manager_construct_before", "plugin_manager_construct_after")
-    def __init__(self):
+    def __init__(
+        self,
+        plugins_dir: Optional[Path] = None,
+        registry: Optional[PluginRegistry] = None,
+        settings: Optional[Settings] = None,
+    ) -> None:
         self.logger = logging.getLogger(__name__)
-        self.plugins_dir: Optional[Path] = self._resolve_plugins_dir()
-        self.plugins: Dict[str, Any] = self._load_registry()
-        self.logger.info(f"[PluginManager] 发现 {len(self.plugins)} 个插件:")
-        for key, info in self.plugins.items():
-            self.logger.info(f"  - {key} ({info['type']})")
-        self.loaded_plugins: Dict[str, Any] = {}
+        self.settings = settings or Settings()
+        self.registry = registry if registry is not None else PluginRegistry()
+        self.plugins_dir: Optional[Path] = (
+            Path(plugins_dir).resolve() if plugins_dir is not None else self.settings.resolved_plugins_dir
+        )
+        self.plugins: Dict[str, Dict[str, Any]] = {}
+        self.loaded_plugins: Dict[str, Dict[str, Any]] = {}
         self.plugin_modules: Dict[str, Any] = {}
         self._registry_lock = threading.Lock()
 
-    def _resolve_plugins_dir(self) -> Optional[Path]:
-        """解析插件目录（相对路径基于项目根）"""
-        plugins_dir_val = setting_manager.get("PLUGINS_DIR", "") or ""
-        if not plugins_dir_val:
-            return None
-        path = Path(plugins_dir_val)
-        if not path.is_absolute():
-            path = Path(setting_manager.ROOT_DIR) / path
-        return path.resolve()
+    def discover(self) -> Dict[str, Dict[str, Any]]:
+        """Read plugins.yaml and plugin manifests without importing plugin code."""
+        self.plugins = self._load_registry()
+        self.logger.info("[PluginManager] Discovered %d plugins", len(self.plugins))
+        return self.plugins
 
-    @hook_manager.wrap_hooks(after="plugin_manager_register_arguments")
-    def register_arguments(self, parser: argparse.ArgumentParser):
-        """注册 argparse 参数
-
-        Args:
-            parser: argparse.ArgumentParser 实例
-        """
-        pass
-
-    @hook_manager.wrap_hooks("plugin_manager_init_before", "plugin_manager_init_after")
-    def init(self, args: argparse.Namespace):
-        """初始化插件管理器
-
-        Args:
-            args: 解析后的参数
-        """
-
-    def register_hooks(self):
-        """注册插件钩子 - 优先按包名导入，失败时回退按文件路径加载"""
+    def load_enabled(self) -> None:
+        """Load and register all enabled plugins into self.registry."""
         if not self.plugins_dir:
-            self.logger.warning("插件目录未设置，跳过插件注册")
+            self.logger.warning("Plugins directory is not configured; skipping plugin loading")
             return
 
         self.loaded_plugins = {}
         self.plugin_modules = {}
-        root = str(setting_manager.ROOT_DIR)
-        if root not in sys.path:
-            sys.path.insert(0, root)
-        plugins_parent = str(self.plugins_dir.parent)
-        if plugins_parent not in sys.path:
-            sys.path.insert(0, plugins_parent)
+        self._ensure_import_paths()
 
         for key, info in self.plugins.items():
             if not info.get("enabled", True):
                 continue
-            module_name = self._module_name(key)
-            try:
-                try:
-                    module = importlib.import_module(module_name)
-                except ModuleNotFoundError:
-                    module = self._load_from_file(info, module_name)
-                self.loaded_plugins[key] = self.plugins[key]
-                self.plugin_modules[key] = module
-                self.logger.info(f"成功加载插件: {info['name']} ({key})")
-            except Exception as e:
-                self.logger.error(f"导入插件 {key} 失败: {e}", exc_info=True)
-                module_name = self._module_name(key)
-                if module_name in sys.modules:
-                    del sys.modules[module_name]
-                self.plugin_modules.pop(key, None)
+            self.load_plugin(key)
 
-    def _load_from_file(self, info: Dict, module_name: str):
-        """按文件路径加载插件模块（适用于非项目内插件目录）"""
-        plugin_path = Path(info["path"])
-        module_file = None
+    def load_plugin(self, key: str) -> bool:
+        """Load and register a single plugin by registry key."""
+        info = self.plugins.get(key)
+        if not info or not info.get("enabled", False):
+            return False
+
+        self._ensure_import_paths()
+        module_name = self._module_name(key)
+        self.registry.unregister(key)
+
+        try:
+            module = self._import_plugin_module(info, module_name)
+            register_fn = getattr(module, "register", None)
+            if callable(register_fn):
+                manifest = info.get("manifest", {})
+                context = PluginContext(
+                    plugin_key=key,
+                    settings=self.settings,
+                    manifest=manifest,
+                    config=dict(manifest.get("config", {}) or {}),
+                    plugin_path=Path(info["path"]),
+                )
+                register_fn(self.registry, context)
+            else:
+                self.logger.warning("Plugin %s does not expose a register(registry, context) function", key)
+
+            self.loaded_plugins[key] = info
+            self.plugin_modules[key] = module
+            self.logger.info("Loaded plugin: %s (%s)", info["name"], key)
+            return True
+        except Exception as exc:
+            self.logger.error("Failed to load plugin %s: %s", key, exc, exc_info=True)
+            self.registry.unregister(key)
+            self._evict_module(module_name)
+            self.plugin_modules.pop(key, None)
+            self.loaded_plugins.pop(key, None)
+            return False
+
+    def unload_plugin(self, key: str) -> None:
+        """Unregister all typed extensions for plugin_key and evict its module."""
+        self.registry.unregister(key)
+        self._evict_module(self._module_name(key))
+        self.plugin_modules.pop(key, None)
+        self.loaded_plugins.pop(key, None)
+
+    def _ensure_import_paths(self) -> None:
+        root = str(self.settings.root_dir or ROOT_DIR)
+        if root not in sys.path:
+            sys.path.insert(0, root)
+        if self.plugins_dir is not None:
+            plugins_parent = str(self.plugins_dir.parent)
+            if plugins_parent not in sys.path:
+                sys.path.insert(0, plugins_parent)
+
+    def _import_plugin_module(self, info: Dict[str, Any], module_name: str) -> Any:
+        plugin_path = Path(info["path"]).resolve()
+        # Prefer file-based loading when plugins_dir lives outside the default package root
+        # (for example, in isolated temp directories during tests) so we never accidentally
+        # import a real repo plugin of the same name from sys.modules.
+        default_plugins_root = (self.settings.root_dir / "plugins").resolve()
+        if self.plugins_dir is not None and self.plugins_dir.resolve() != default_plugins_root:
+            return self._load_from_file(plugin_path, module_name)
+
+        try:
+            return importlib.import_module(module_name)
+        except ModuleNotFoundError:
+            return self._load_from_file(plugin_path, module_name)
+
+    def _load_from_file(self, plugin_path: Path, module_name: str) -> Any:
+        module_file: Optional[Path] = None
         if plugin_path.is_file() and plugin_path.suffix == ".py":
             module_file = plugin_path
         elif plugin_path.is_dir():
@@ -112,23 +142,32 @@ class PluginManager:
                 module_file = init_file
 
         if module_file is None:
-            raise ImportError(f"插件入口不存在: {plugin_path}")
+            raise ImportError(f"Plugin entrypoint not found: {plugin_path}")
 
         spec = importlib.util.spec_from_file_location(module_name, module_file)
         if spec is None or spec.loader is None:
-            raise ImportError(f"无法为插件创建模块规范: {module_file}")
+            raise ImportError(f"Cannot build module spec for plugin: {module_file}")
 
         module = importlib.util.module_from_spec(spec)
         sys.modules[module_name] = module
         spec.loader.exec_module(module)
         return module
 
-    def _module_name(self, key: str) -> str:
-        """插件 key → 模块名：plugins.{key 中的路径分隔符替换为 .}"""
+    @staticmethod
+    def _evict_module(module_name: str) -> None:
+        to_remove = [
+            name for name in list(sys.modules)
+            if name == module_name or name.startswith(module_name + ".")
+        ]
+        for name in to_remove:
+            sys.modules.pop(name, None)
+
+    @staticmethod
+    def _module_name(key: str) -> str:
         return f"plugins.{key.replace(os.sep, '.').replace('/', '.')}"
 
-    def _resolve_plugin_path(self, key: str, cfg: Dict) -> Path:
-        """解析插件路径：优先 cfg.path（相对 plugins_dir），否则 plugins_dir/{key}"""
+    def _resolve_plugin_path(self, key: str, cfg: Dict[str, Any]) -> Path:
+        assert self.plugins_dir is not None
         if "path" in cfg:
             path = Path(cfg["path"])
             if not path.is_absolute():
@@ -138,53 +177,33 @@ class PluginManager:
             return path
         return (self.plugins_dir / key).resolve()
 
-    def _read_yaml(self, path: Path) -> Optional[Dict]:
-        """读取 yaml 文件，异常记录错误返回 None
-
-        Args:
-            path: yaml 文件路径
-
-        Returns:
-            解析后的字典（空内容返回 {}），读取失败返回 None
-        """
+    def _read_yaml(self, path: Path) -> Optional[Dict[str, Any]]:
         try:
-            with open(path, 'r', encoding='utf-8') as f:
-                return yaml.safe_load(f) or {}
-        except Exception as e:
-            self.logger.error(f"读取 yaml 文件失败: {path}: {e}", exc_info=True)
+            with open(path, "r", encoding="utf-8") as handle:
+                loaded = yaml.safe_load(handle)
+                if loaded is None:
+                    return {}
+                if not isinstance(loaded, dict):
+                    self.logger.error("Expected YAML mapping in %s, got %s", path, type(loaded).__name__)
+                    return None
+                return loaded
+        except Exception as exc:
+            self.logger.error("Failed to read YAML file %s: %s", path, exc, exc_info=True)
             return None
 
-    def _read_manifest(self, path: Path) -> Dict:
-        """读取插件清单：目录取 plugin.yaml；.py 单文件构造默认清单
-
-        Args:
-            path: 插件路径（目录或 .py 文件）
-
-        Returns:
-            插件清单字典
-        """
+    def _read_manifest(self, path: Path) -> Optional[Dict[str, Any]]:
         if path.is_dir():
             return self._read_yaml(path / "plugin.yaml")
         return {"name": path.stem, "type": "unknown", "backend_entry": path.name}
 
-    def _load_entry(self, key: str, cfg: Dict) -> Optional[Dict]:
-        """处理注册表单个条目
-
-        Args:
-            key: 插件 key
-            cfg: plugins.yaml 中该插件的配置
-
-        Returns:
-            {enabled, path, name, type, manifest}，失败返回 None
-        """
-        if cfg is None:
+    def _load_entry(self, key: str, cfg: Any) -> Optional[Dict[str, Any]]:
+        if not isinstance(cfg, dict):
             return None
 
         path = self._resolve_plugin_path(key, cfg)
 
         if not cfg.get("enabled", True):
-            # 保留禁用插件到注册表（供 enable API 查找与前端展示名/描述），但不导入
-            manifest = {}
+            manifest: Dict[str, Any] = {}
             if path.is_dir():
                 manifest = self._read_yaml(path / "plugin.yaml") or {}
             elif path.suffix == ".py":
@@ -198,22 +217,22 @@ class PluginManager:
             }
 
         if not path.exists():
-            self.logger.warning(f"插件路径不存在: {path}，跳过插件 {key}")
+            self.logger.warning("Plugin path does not exist: %s; skipping %s", path, key)
             return None
 
         if path.is_dir():
             plugin_yaml = path / "plugin.yaml"
             if not plugin_yaml.exists():
-                self.logger.warning(f"插件清单文件不存在: {plugin_yaml}，跳过插件 {key}")
+                self.logger.warning("Plugin manifest missing: %s; skipping %s", plugin_yaml, key)
                 return None
-            manifest = self._read_yaml(plugin_yaml)
-            if manifest is None:
-                # 清单读取失败（IO/解析异常），跳过该插件
+            manifest_loaded = self._read_yaml(plugin_yaml)
+            if manifest_loaded is None:
                 return None
+            manifest = manifest_loaded
         elif path.suffix == ".py":
-            manifest = self._read_manifest(path)
+            manifest = self._read_manifest(path) or {}
         else:
-            self.logger.warning(f"插件路径既不是目录也不是 .py 文件: {path}，跳过插件 {key}")
+            self.logger.warning("Plugin path is neither directory nor .py file: %s; skipping %s", path, key)
             return None
 
         return {
@@ -224,50 +243,40 @@ class PluginManager:
             "manifest": manifest,
         }
 
-    def _load_registry(self) -> Dict[str, Any]:
-        """加载插件注册表
-
-        Returns:
-            {plugin_key: {enabled, path, name, type, manifest}}
-        """
+    def _load_registry(self) -> Dict[str, Dict[str, Any]]:
         if not self.plugins_dir or not self.plugins_dir.exists():
-            self.logger.warning("插件目录不存在或未设置，跳过加载插件注册表")
+            self.logger.warning("Plugins directory does not exist or is unset; skipping discovery")
             return {}
 
         registry_path = self.plugins_dir / "plugins.yaml"
-
         if not registry_path.exists():
-            self.logger.debug(f"插件注册表文件不存在: {registry_path}")
+            self.logger.debug("Plugin registry file not found: %s", registry_path)
             return {}
 
         data = self._read_yaml(registry_path)
         if data is None:
             return {}
 
-        plugins = {}
-        for key, cfg in data.get("plugins", {}).items():
+        plugins_section = data.get("plugins")
+        if not isinstance(plugins_section, dict):
+            return {}
+
+        discovered: Dict[str, Dict[str, Any]] = {}
+        for key, cfg in plugins_section.items():
             try:
                 entry = self._load_entry(key, cfg)
-            except Exception as e:
-                self.logger.error(f"处理插件 {key} 时发生错误: {e}", exc_info=True)
+            except Exception as exc:
+                self.logger.error("Error processing plugin %s: %s", key, exc, exc_info=True)
                 continue
-            if entry is None:
-                continue
-            plugins[key] = entry
-            self.logger.debug(f"成功加载插件注册表项: {key} ({entry['path']})")
-
-        return plugins
+            if entry is not None:
+                discovered[key] = entry
+        return discovered
 
     def get_plugin_secrets(self) -> List[Dict[str, Any]]:
-        """从已注册插件中提取密钥定义
-
-        Returns:
-            密钥定义列表
-        """
-        secrets = []
-        for key, info in self.plugins.items():
+        secrets: List[Dict[str, Any]] = []
+        for info in self.plugins.values():
             manifest = info.get("manifest", {})
-            for secret in manifest.get("secrets", []):
+            for secret in manifest.get("secrets", []) or []:
                 name = secret.get("name")
                 if not name:
                     continue
@@ -281,49 +290,64 @@ class PluginManager:
         return secrets
 
     def _set_enabled_in_yaml(self, key: str, enabled: bool) -> bool:
-        """Update enabled field in plugins.yaml using line-level replacement (preserves comments)."""
+        """Update plugin enabled flag via structured YAML parse + atomic replace."""
+        if not self.plugins_dir:
+            return False
         registry_path = self.plugins_dir / "plugins.yaml"
         if not registry_path.exists():
             return False
 
         with self._registry_lock:
+            data = self._read_yaml(registry_path)
+            if data is None:
+                return False
+
+            plugins_section = data.get("plugins")
+            if not isinstance(plugins_section, dict) or key not in plugins_section:
+                self.logger.warning("Plugin key %s not found in %s", key, registry_path)
+                return False
+
+            entry = plugins_section[key]
+            if entry is None:
+                entry = {}
+            elif not isinstance(entry, dict):
+                self.logger.warning("Plugin entry %s in %s is not a mapping", key, registry_path)
+                return False
+
+            entry["enabled"] = bool(enabled)
+            plugins_section[key] = entry
+
+            serialized = yaml.safe_dump(
+                data,
+                sort_keys=False,
+                allow_unicode=True,
+                default_flow_style=False,
+            )
+
+            tmp_path: Optional[Path] = None
             try:
-                with open(registry_path, 'r', encoding='utf-8') as f:
-                    content = f.read()
-            except Exception as e:
-                self.logger.error(f"读取插件注册表失败: {e}")
+                fd, tmp_name = tempfile.mkstemp(
+                    prefix=".plugins.yaml.",
+                    suffix=".tmp",
+                    dir=str(registry_path.parent),
+                )
+                tmp_path = Path(tmp_name)
+                with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                    handle.write(serialized)
+                os.replace(tmp_path, registry_path)
+                return True
+            except Exception as exc:
+                self.logger.error("Failed to write %s: %s", registry_path, exc)
+                if tmp_path is not None and tmp_path.exists():
+                    try:
+                        tmp_path.unlink()
+                    except OSError:
+                        pass
                 return False
-
-            # Match the plugin key block and replace its enabled line
-            # `:.*` 允许 key 行同行注释（如 `curators/openclaw:   # 说明`）
-            escaped_key = re.escape(key)
-            pattern = rf'^(\s*{escaped_key}\s*:.*\n\s+enabled\s*:\s*)\w+'
-            new_enabled = "true" if enabled else "false"
-
-            if re.search(pattern, content, re.MULTILINE):
-                new_content = re.sub(pattern, rf'\1{new_enabled}', content, flags=re.MULTILINE)
-            else:
-                self.logger.warning(f"未找到插件 {key} 的 enabled 字段，跳过")
-                return False
-
-            try:
-                with open(registry_path, 'w', encoding='utf-8') as f:
-                    f.write(new_content)
-            except Exception as e:
-                self.logger.error(f"写入插件注册表失败: {e}")
-                return False
-
-            return True
 
     def set_enabled(self, plugin_key: str, enabled: bool) -> bool:
-        """启用/禁用插件，持久化到 plugins.yaml 并重载注册表
-
-        Returns:
-            是否设置成功
-        """
-        if plugin_key not in self.plugins:
-            return False
-        if not self.plugins_dir:
+        """Toggle plugin enabled state, persist structurally to plugins.yaml, and hot-load/unload only that plugin."""
+        if plugin_key not in self.plugins or not self.plugins_dir:
             return False
 
         registry_path = self.plugins_dir / "plugins.yaml"
@@ -334,34 +358,27 @@ class PluginManager:
             return False
 
         if not enabled:
-            module_name = self._module_name(plugin_key)
-            hook_manager.unregister_by_module(module_name)
-            to_remove = [m for m in sys.modules if m == module_name or m.startswith(module_name + ".")]
-            for m in to_remove:
-                del sys.modules[m]
-            self.plugin_modules.pop(plugin_key, None)
-            self.loaded_plugins.pop(plugin_key, None)
+            self.unload_plugin(plugin_key)
 
         self.plugins = self._load_registry()
 
         if enabled:
-            self.register_hooks()
+            self.load_plugin(plugin_key)
 
-        self.logger.info(f"插件 {plugin_key} 已{'启用' if enabled else '禁用'}")
+        self.logger.info("Plugin %s %s", plugin_key, "enabled" if enabled else "disabled")
         return True
 
-    def _display_name(self, key: str, manifest: Dict) -> str:
-        """插件显示名：优先 manifest.name，缺省用 key 最后一段"""
+    @staticmethod
+    def _display_name(key: str, manifest: Dict[str, Any]) -> str:
         return manifest.get("name", key.split("/")[-1] if "/" in key else key)
 
-    def _plugin_type(self, key: str, manifest: Dict) -> str:
-        """插件类型：key 含 '/' 取首段，否则取 manifest.type"""
-        if '/' in key:
-            return key.split('/')[0]
+    @staticmethod
+    def _plugin_type(key: str, manifest: Dict[str, Any]) -> str:
+        if "/" in key:
+            return key.split("/")[0]
         return manifest.get("type", "unknown")
 
-    def get_all(self) -> List[Dict]:
-        """获取所有已注册插件的信息（包括禁用插件），展开 manifest 字段"""
+    def get_all(self) -> List[Dict[str, Any]]:
         result = []
         for key, info in self.plugins.items():
             manifest = info.get("manifest", {})
@@ -376,7 +393,3 @@ class PluginManager:
                 "type": manifest.get("type", "unknown"),
             })
         return result
-
-
-
-plugin_manager = PluginManager()

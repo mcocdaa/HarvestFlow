@@ -1,180 +1,99 @@
 # @file backend/tests/core_tests/plugin_manager/test_load_registry.py
-# @brief PluginManager 加载注册表测试
-# @create 2026-03-27
+# @brief PluginManager registry discovery tests
 
-import os
 import yaml
 
-
-from core import setting_manager
 from core.plugin_manager import PluginManager
 
 
 class TestPluginManagerLoadRegistry:
-    def setup_method(self):
-        self.original_plugins_dir = setting_manager.get("PLUGINS_DIR")
-        self.manager = None
+    def test_init_empty_plugins_dir(self):
+        manager = PluginManager(plugins_dir=None)
+        manager.discover()
+        assert manager.plugins_dir is None
+        assert len(manager.plugins) == 0
 
-    def teardown_method(self):
-        setting_manager.set("PLUGINS_DIR", self.original_plugins_dir or "")
+    def test_plugins_dir_not_exists(self, tmp_path):
+        manager = PluginManager(plugins_dir=tmp_path / "non_existent_plugins")
+        assert manager.discover() == {}
 
-    def test_init_empty_plugins_dir(self, args_minimal):
-        setting_manager.set("PLUGINS_DIR", "")
-        self.manager = PluginManager()
-        self.manager.init(args_minimal)
-
-        # 未配置 PLUGINS_DIR 时 plugins_dir 为 None，插件表为空
-        assert self.manager.plugins_dir is None
-        assert len(self.manager.plugins) == 0
-
-    def test_plugins_dir_not_exists(self, args_minimal, tmp_path):
-        non_existent = tmp_path / "non_existent_plugins"
-        setting_manager.set("PLUGINS_DIR", str(non_existent))
-        manager = PluginManager()
-        plugins = manager._load_registry()
-
-        assert len(plugins) == 0
-
-    def test_plugins_yaml_not_exists(self, args_minimal, tmp_path):
+    def test_plugins_yaml_not_exists(self, tmp_path):
         plugins_dir = tmp_path / "plugins"
         plugins_dir.mkdir()
-        setting_manager.set("PLUGINS_DIR", str(plugins_dir))
-        manager = PluginManager()
-        plugins = manager._load_registry()
+        manager = PluginManager(plugins_dir=plugins_dir)
+        assert manager.discover() == {}
 
-        assert len(plugins) == 0
-
-    def test_plugins_yaml_invalid_yaml(self, args_minimal, tmp_path):
+    def test_plugins_yaml_invalid_yaml(self, tmp_path):
         plugins_dir = tmp_path / "plugins"
         plugins_dir.mkdir()
-        registry_path = plugins_dir / "plugins.yaml"
-        with open(registry_path, "w") as f:
-            f.write("invalid: yaml: [")
+        (plugins_dir / "plugins.yaml").write_text("invalid: yaml: [", encoding="utf-8")
 
-        setting_manager.set("PLUGINS_DIR", str(plugins_dir))
-        manager = PluginManager()
-        plugins = manager._load_registry()
+        manager = PluginManager(plugins_dir=plugins_dir)
+        assert manager.discover() == {}
 
-        assert len(plugins) == 0
+    def test_disabled_plugin_retained_with_flag(self, temp_plugins_dir):
+        (temp_plugins_dir / "collectors" / "test-plugin").mkdir(parents=True)
+        (temp_plugins_dir / "plugins.yaml").write_text(
+            yaml.safe_dump({"plugins": {"collectors/test-plugin": {"enabled": False}}}),
+            encoding="utf-8",
+        )
 
-    def test_disabled_plugin_skipped(self, args_minimal, temp_plugins_dir):
-        plugins_dir = str(temp_plugins_dir)
-        os.makedirs(os.path.join(plugins_dir, "collectors", "test-plugin"))
+        manager = PluginManager(plugins_dir=temp_plugins_dir)
+        manager.discover()
+        assert len(manager.plugins) == 1
+        assert manager.plugins["collectors/test-plugin"]["enabled"] is False
 
-        with open(os.path.join(plugins_dir, "plugins.yaml"), "w") as f:
-            yaml.dump({
-                "plugins": {
-                    "collectors/test-plugin": {
-                        "enabled": False
-                    }
-                }
-            }, f)
+    def test_plugin_path_does_not_exist(self, temp_plugins_dir):
+        (temp_plugins_dir / "plugins.yaml").write_text(
+            yaml.safe_dump({"plugins": {"nonexistent/plugin": {"enabled": True}}}),
+            encoding="utf-8",
+        )
 
-        setting_manager.set("PLUGINS_DIR", plugins_dir)
-        args_minimal.plugins_dir = plugins_dir
-        self.manager = PluginManager()
-        self.manager.init(args_minimal)
+        manager = PluginManager(plugins_dir=temp_plugins_dir)
+        manager.discover()
+        assert len(manager.plugins) == 0
 
-                # 禁用插件保留在注册表（供 enable API 查找），但标记 enabled=False
-        assert len(self.manager.plugins) == 1
-        assert self.manager.plugins["collectors/test-plugin"]["enabled"] is False
+    def test_plugin_missing_plugin_yaml(self, temp_plugins_dir):
+        (temp_plugins_dir / "collectors" / "test-plugin").mkdir(parents=True)
+        (temp_plugins_dir / "plugins.yaml").write_text(
+            yaml.safe_dump({"plugins": {"collectors/test-plugin": {"enabled": True}}}),
+            encoding="utf-8",
+        )
 
-    def test_plugin_path_does_not_exist(self, args_minimal, temp_plugins_dir):
-        plugins_dir = str(temp_plugins_dir)
+        manager = PluginManager(plugins_dir=temp_plugins_dir)
+        manager.discover()
+        assert len(manager.plugins) == 0
 
-        with open(os.path.join(plugins_dir, "plugins.yaml"), "w") as f:
-            yaml.dump({
-                "plugins": {
-                    "nonexistent/plugin": {
-                        "enabled": True
-                    }
-                }
-            }, f)
+    def test_plugin_yaml_invalid(self, temp_plugins_dir):
+        plugin_dir = temp_plugins_dir / "collectors" / "test-plugin"
+        plugin_dir.mkdir(parents=True)
+        (plugin_dir / "plugin.yaml").write_text("bad yaml [", encoding="utf-8")
+        (temp_plugins_dir / "plugins.yaml").write_text(
+            yaml.safe_dump({"plugins": {"collectors/test-plugin": {"enabled": True}}}),
+            encoding="utf-8",
+        )
 
-        setting_manager.set("PLUGINS_DIR", plugins_dir)
-        args_minimal.plugins_dir = plugins_dir
-        self.manager = PluginManager()
-        self.manager.init(args_minimal)
+        manager = PluginManager(plugins_dir=temp_plugins_dir)
+        manager.discover()
+        assert len(manager.plugins) == 0
 
-        assert len(self.manager.plugins) == 0
+    def test_invalid_path_type_skipped(self, temp_plugins_dir):
+        (temp_plugins_dir / "test").mkdir()
+        (temp_plugins_dir / "plugins.yaml").write_text(
+            yaml.safe_dump({"plugins": {"test": {"enabled": True, "path": "test/invalid.txt"}}}),
+            encoding="utf-8",
+        )
 
-    def test_plugin_missing_plugin_yaml(self, args_minimal, temp_plugins_dir):
-        plugins_dir = str(temp_plugins_dir)
-        os.makedirs(os.path.join(plugins_dir, "collectors", "test-plugin"))
+        manager = PluginManager(plugins_dir=temp_plugins_dir)
+        manager.discover()
+        assert len(manager.plugins) == 0
 
-        with open(os.path.join(plugins_dir, "plugins.yaml"), "w") as f:
-            yaml.dump({
-                "plugins": {
-                    "collectors/test-plugin": {
-                        "enabled": True
-                    }
-                }
-            }, f)
+    def test_none_entry_skipped(self, temp_plugins_dir):
+        (temp_plugins_dir / "plugins.yaml").write_text(
+            yaml.safe_dump({"plugins": {"test": None}}),
+            encoding="utf-8",
+        )
 
-        setting_manager.set("PLUGINS_DIR", plugins_dir)
-        args_minimal.plugins_dir = plugins_dir
-        self.manager = PluginManager()
-        self.manager.init(args_minimal)
-
-        assert len(self.manager.plugins) == 0
-
-    def test_plugin_yaml_invalid(self, args_minimal, temp_plugins_dir):
-        plugins_dir = str(temp_plugins_dir)
-        plugin_dir = os.path.join(plugins_dir, "collectors", "test-plugin")
-        os.makedirs(plugin_dir)
-        with open(os.path.join(plugin_dir, "plugin.yaml"), "w") as f:
-            f.write("bad yaml [")
-
-        with open(os.path.join(plugins_dir, "plugins.yaml"), "w") as f:
-            yaml.dump({
-                "plugins": {
-                    "collectors/test-plugin": {
-                        "enabled": True
-                    }
-                }
-            }, f)
-
-        setting_manager.set("PLUGINS_DIR", plugins_dir)
-        args_minimal.plugins_dir = plugins_dir
-        self.manager = PluginManager()
-        self.manager.init(args_minimal)
-
-        assert len(self.manager.plugins) == 0
-
-    def test_invalid_path_type_skipped(self, args_minimal, temp_plugins_dir):
-        plugins_dir = str(temp_plugins_dir)
-        os.makedirs(os.path.join(plugins_dir, "test"))
-
-        with open(os.path.join(plugins_dir, "plugins.yaml"), "w") as f:
-            yaml.dump({
-                "plugins": {
-                    "test": {
-                        "enabled": True,
-                        "path": "test/invalid.txt"
-                    }
-                }
-            }, f)
-
-        setting_manager.set("PLUGINS_DIR", plugins_dir)
-        args_minimal.plugins_dir = plugins_dir
-        self.manager = PluginManager()
-        self.manager.init(args_minimal)
-
-        assert len(self.manager.plugins) == 0
-
-    def test_general_exception_in_processing(self, args_minimal, temp_plugins_dir):
-        plugins_dir = str(temp_plugins_dir)
-
-        with open(os.path.join(plugins_dir, "plugins.yaml"), "w") as f:
-            yaml.dump({
-                "plugins": {
-                    "test": None
-                }
-            }, f)
-
-        setting_manager.set("PLUGINS_DIR", plugins_dir)
-        args_minimal.plugins_dir = plugins_dir
-        self.manager = PluginManager()
-        self.manager.init(args_minimal)
-
-        assert len(self.manager.plugins) == 0
+        manager = PluginManager(plugins_dir=temp_plugins_dir)
+        manager.discover()
+        assert len(manager.plugins) == 0

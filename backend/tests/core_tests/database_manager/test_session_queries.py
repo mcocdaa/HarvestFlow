@@ -13,8 +13,8 @@ class TestDatabaseManagerSessionQueries:
         if self.manager.connection:
             self.manager.close()
 
-    def test_session_get_all(self, args_with_db_path):
-        self.manager.init(args_with_db_path)
+    def test_session_get_all(self, temp_db_path):
+        self.manager.initialize(temp_db_path)
 
         for i in range(5):
             self.manager.session_create({
@@ -27,8 +27,8 @@ class TestDatabaseManagerSessionQueries:
         assert result["total"] == 5
         assert len(result["sessions"]) == 5
 
-    def test_session_get_all_with_status(self, args_with_db_path):
-        self.manager.init(args_with_db_path)
+    def test_session_get_all_with_status(self, temp_db_path):
+        self.manager.initialize(temp_db_path)
 
         for i in range(3):
             self.manager.session_create({
@@ -46,8 +46,8 @@ class TestDatabaseManagerSessionQueries:
         result = self.manager.session_get_all(status="raw")
         assert result["total"] == 3
 
-    def test_session_get_by_status(self, args_with_db_path):
-        self.manager.init(args_with_db_path)
+    def test_session_get_by_status(self, temp_db_path):
+        self.manager.initialize(temp_db_path)
 
         for i in range(3):
             self.manager.session_create({
@@ -59,8 +59,8 @@ class TestDatabaseManagerSessionQueries:
         result = self.manager.session_get_by_status("raw")
         assert len(result) == 3
 
-    def test_session_get_all_pagination(self, args_with_db_path):
-        self.manager.init(args_with_db_path)
+    def test_session_get_all_pagination(self, temp_db_path):
+        self.manager.initialize(temp_db_path)
 
         for i in range(25):
             self.manager.session_create({
@@ -81,8 +81,8 @@ class TestDatabaseManagerSessionQueries:
         result_page3 = self.manager.session_get_all(page=3, page_size=10)
         assert len(result_page3["sessions"]) == 5
 
-    def test_session_get_all_sort_asc(self, args_with_db_path):
-        self.manager.init(args_with_db_path)
+    def test_session_get_all_sort_asc(self, temp_db_path):
+        self.manager.initialize(temp_db_path)
 
         for i in range(3):
             self.manager.session_create({
@@ -94,8 +94,8 @@ class TestDatabaseManagerSessionQueries:
         result = self.manager.session_get_all(sort="oldest")
         assert len(result["sessions"]) == 3
 
-    def test_session_get_for_export_no_filters(self, args_with_db_path):
-        self.manager.init(args_with_db_path)
+    def test_session_get_for_export_no_filters(self, temp_db_path):
+        self.manager.initialize(temp_db_path)
 
         self.manager.session_create({
             "session_id": "approved-1",
@@ -112,8 +112,8 @@ class TestDatabaseManagerSessionQueries:
         assert len(result) == 1
         assert result[0]["session_id"] == "approved-1"
 
-    def test_session_get_for_export_with_min_score(self, args_with_db_path):
-        self.manager.init(args_with_db_path)
+    def test_session_get_for_export_with_min_score(self, temp_db_path):
+        self.manager.initialize(temp_db_path)
 
         self.manager.session_create({
             "session_id": "score-80",
@@ -125,15 +125,15 @@ class TestDatabaseManagerSessionQueries:
             "file_path": "/test/score50.json",
             "status": "approved"
         })
-        self.manager.session_update("score-80", {"quality_manual_score": 80})
-        self.manager.session_update("score-50", {"quality_manual_score": 50})
+        self.manager.session_update("score-80", {"quality_manual_score": 5})
+        self.manager.session_update("score-50", {"quality_manual_score": 2})
 
-        result = self.manager.session_get_for_export(min_score=70)
+        result = self.manager.session_get_for_export(min_score=4)
         assert len(result) == 1
         assert result[0]["session_id"] == "score-80"
 
-    def test_session_get_for_export_with_agent_role(self, args_with_db_path):
-        self.manager.init(args_with_db_path)
+    def test_session_get_for_export_with_agent_role(self, temp_db_path):
+        self.manager.initialize(temp_db_path)
 
         self.manager.session_create({
             "session_id": "role-coder",
@@ -152,8 +152,8 @@ class TestDatabaseManagerSessionQueries:
         assert len(result) == 1
         assert result[0]["session_id"] == "role-coder"
 
-    def test_session_get_for_export_with_tags(self, args_with_db_path):
-        self.manager.init(args_with_db_path)
+    def test_session_get_for_export_with_tags(self, temp_db_path):
+        self.manager.initialize(temp_db_path)
 
         self.manager.session_create({
             "session_id": "tag-bug",
@@ -175,8 +175,8 @@ class TestDatabaseManagerSessionQueries:
         result2 = self.manager.session_get_for_export(tags=["bug", "feature"])
         assert len(result2) == 2
 
-    def test_session_get_for_export_filters_tags_correctly(self, args_with_db_path):
-        self.manager.init(args_with_db_path)
+    def test_session_get_for_export_filters_tags_correctly(self, temp_db_path):
+        self.manager.initialize(temp_db_path)
 
         self.manager.session_create({
             "session_id": "tag-test",

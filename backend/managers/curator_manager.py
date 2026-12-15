@@ -1,109 +1,95 @@
 # @file backend/managers/curator_manager.py
-# @brief 自动审核管理器 - 评估会话质量并自动打标签
-# @create 2026-03-18
+# @brief Automated session curation manager using typed SessionScorer plugins
 
-from typing import Dict, List
-import argparse
+from __future__ import annotations
 
-from core import database_manager, setting_manager, hook_manager
-from core.constants import SessionStatus
+from typing import Any, Dict, List, Optional, Tuple
+
+from core.constants import (
+    DEFAULT_AUTO_APPROVE_THRESHOLD,
+    MAX_SCORE,
+    MIN_SCORE,
+    SessionStatus,
+)
+from core.database_manager import DatabaseManager
+from core.protocols import PluginRegistry
 from managers.base import BaseManager
-from managers.session_manager import session_manager
-
+from managers.session_manager import SessionManager
 
 DEFAULT_BASE_SCORE = 3
-DEFAULT_AUTO_APPROVE_THRESHOLD = 4
 MESSAGE_COUNT_THRESHOLD_1 = 10
 MESSAGE_COUNT_THRESHOLD_2 = 20
-MAX_SCORE = 5
 
 
 class CuratorManager(BaseManager):
-    """自动审核管理器
+    """Evaluates raw sessions on a 1-5 scale and transitions them to curated (or auto-approved)."""
 
-    职责：
-    1. 评估会话质量
-    2. 自动打标签和评分
-
-    使用流程：
-    1. register_arguments(parser) 注册参数
-    2. init(args) 初始化
-    """
-
-    @hook_manager.wrap_hooks("curator_manager_construct_before", "curator_manager_construct_after")
-    def __init__(self):
+    def __init__(
+        self,
+        db: DatabaseManager,
+        sessions: SessionManager,
+        registry: Optional[PluginRegistry] = None,
+        enabled: bool = True,
+        auto_approve_threshold: int = DEFAULT_AUTO_APPROVE_THRESHOLD,
+    ) -> None:
         super().__init__()
-        self.enabled: bool = True
-        self.auto_approve_threshold: int = DEFAULT_AUTO_APPROVE_THRESHOLD
+        self._db = db
+        self._sessions = sessions
+        self._registry = registry
+        self.enabled: bool = bool(enabled)
+        self._auto_approve_threshold: int = DEFAULT_AUTO_APPROVE_THRESHOLD
+        self.auto_approve_threshold = auto_approve_threshold
 
-    @hook_manager.wrap_hooks(after="curator_manager_register_arguments")
-    def register_arguments(self, parser: argparse.ArgumentParser):
-        group = parser.add_argument_group("Curator", "Curator Settings")
-        group.add_argument(
-            "--curator-enabled",
-            type=str,
-            default=None,
-            choices=["true", "false", "1", "0", "yes", "no"],
-            help="是否启用自动审核 (默认: true)"
-        )
-        group.add_argument(
-            "--auto-approve-threshold",
-            type=int,
-            default=None,
-            help=f"自动审批阈值 (默认: {DEFAULT_AUTO_APPROVE_THRESHOLD})"
-        )
+    @property
+    def auto_approve_threshold(self) -> int:
+        return self._auto_approve_threshold
 
-    @hook_manager.wrap_hooks("curator_manager_init_before", "curator_manager_init_after")
-    def init(self, args: argparse.Namespace):
-        curator_enabled_val = getattr(args, 'curator_enabled', None)
-        if curator_enabled_val is None:
-            curator_enabled_val = setting_manager.get("CURATOR_ENABLED", True)
-        self.enabled = str(curator_enabled_val).lower() in ('true', '1', 'yes')
+    @auto_approve_threshold.setter
+    def auto_approve_threshold(self, value: int) -> None:
+        if isinstance(value, bool) or not isinstance(value, int) or not (MIN_SCORE <= value <= MAX_SCORE):
+            raise ValueError(
+                f"auto_approve_threshold must be an integer between {MIN_SCORE} and {MAX_SCORE}, got {value!r}"
+            )
+        self._auto_approve_threshold = value
 
-        threshold_val = getattr(args, 'auto_approve_threshold', None)
-        if threshold_val is None:
-            threshold_val = setting_manager.get("AUTO_APPROVE_THRESHOLD", DEFAULT_AUTO_APPROVE_THRESHOLD)
-        self.auto_approve_threshold = int(threshold_val)
-
-    @hook_manager.wrap_hooks("curator_manager_evaluate_before", "curator_manager_evaluate_after")
-    def evaluate_session(self, session_id: str) -> Dict:
-        """评估单个会话（模板：校验 → 评分 → 回写 → 自动审批）
-
-        插件通过 curator_manager_score_before 窄钩子只接管评分步骤，
-        校验与回写编排始终由本模板负责，插件无需复制。
-        """
+    def evaluate_session(self, session_id: str) -> Dict[str, Any]:
+        """Validate, score via registered SessionScorer or builtin scorer, persist curated state, and optionally auto-approve."""
         if not self.enabled:
             return self.error_result(session_id, "curator disabled")
 
         content, error = self._validate_for_evaluation(session_id)
-        if error:
-            return self.error_result(session_id, error)
+        if error or content is None:
+            return self.error_result(session_id, error or "content not found")
 
         scored = self._score(content)
-        score = int(scored["score"])
-        is_high_value = bool(scored.get("is_high_value", score >= self.auto_approve_threshold))
+        score = max(MIN_SCORE, min(MAX_SCORE, int(scored["score"])))
+        # Auto-approval is strictly governed by CuratorManager.auto_approve_threshold (1-5).
+        is_high_value = score >= self.auto_approve_threshold
         tags = scored.get("tags", [])
-        # 评分步骤未显式返回 tools_used 时回退到 content（插件窄钩子只负责评分）
         tools_used = scored.get("tools_used", content.get("tools_used", []))
 
-        session_manager.update_session(session_id, {
-            "quality_auto_score": score,
-            "tags": tags,
-            "tools_used": tools_used,
-            "status": SessionStatus.CURATED.value,
-        })
+        self._sessions.update_session(
+            session_id,
+            {
+                "quality_auto_score": score,
+                "tags": tags,
+                "tools_used": tools_used,
+                "status": SessionStatus.CURATED.value,
+            },
+        )
 
-        # Auto-approve high-value sessions（经 apply_review 统一入口，含流转校验+审计）
         auto_approved = False
         if is_high_value:
-            review_result = session_manager.apply_review(
-                session_id, SessionStatus.APPROVED, "auto_approve",
+            review_result = self._sessions.apply_review(
+                session_id,
+                SessionStatus.APPROVED,
+                "auto_approve",
                 notes=f"score {score} >= threshold {self.auto_approve_threshold}",
-                score=score
+                score=score,
             )
             auto_approved = "error" not in review_result
 
-        result = {
+        result: Dict[str, Any] = {
             "session_id": session_id,
             "score": score,
             "is_high_value": is_high_value,
@@ -111,17 +97,11 @@ class CuratorManager(BaseManager):
             "tools_used": tools_used,
             "auto_approved": auto_approved,
         }
-        # 评分步骤的附加产物（如 score_reasons）并入 API 响应
         result.update({k: v for k, v in scored.items() if k not in result})
         return result
 
-    def _validate_for_evaluation(self, session_id: str) -> tuple:
-        """评估前置校验（错误文案为 API 404/409 映射依据，不可更改）
-
-        Returns:
-            (content, error)：校验通过返回 (会话 content, None)，否则 (None, 错误文案)
-        """
-        session = session_manager.get_session(session_id)
+    def _validate_for_evaluation(self, session_id: str) -> Tuple[Optional[Dict[str, Any]], Optional[str]]:
+        session = self._sessions.get_session(session_id)
         if not session:
             return None, "session not found"
 
@@ -134,16 +114,22 @@ class CuratorManager(BaseManager):
 
         return content, None
 
-    @hook_manager.wrap_hooks(before="curator_manager_score_before", after="curator_manager_score_after")
-    def _score(self, content: Dict) -> Dict:
-        """内置评分步骤（窄钩子接入点）
+    def _score(self, content: Dict[str, Any]) -> Dict[str, Any]:
+        """Run the first registered SessionScorer plugin that returns a valid result, else fall back to builtin scoring."""
+        if self._registry is not None:
+            for scorer in self._registry.scorers:
+                try:
+                    plugin_result = scorer.score(content)
+                    if isinstance(plugin_result, dict) and "score" in plugin_result:
+                        return plugin_result
+                except Exception as exc:
+                    self.logger.error(
+                        "Scorer plugin %s failed; falling back: %s",
+                        getattr(scorer, "name", scorer),
+                        exc,
+                        exc_info=True,
+                    )
 
-        before 钩子签名 (self, content)；返回非 None dict 即短路接管，
-        需包含 score 键，可选 is_high_value / tags / tools_used 及任意附加键。
-
-        Returns:
-            {"score": int, "tags": List[str], "tools_used": List[str], ...}
-        """
         score = self._calculate_score(content)
         tool_names = self._extract_tool_names_from_calls(content)
         return {
@@ -152,8 +138,7 @@ class CuratorManager(BaseManager):
             "tools_used": self._extract_tools(content, tool_names),
         }
 
-    def _calculate_score(self, content: Dict) -> int:
-        """计算质量分数"""
+    def _calculate_score(self, content: Dict[str, Any]) -> int:
         score = DEFAULT_BASE_SCORE
 
         if content.get("messages"):
@@ -169,67 +154,54 @@ class CuratorManager(BaseManager):
         if content.get("final_output") or content.get("result"):
             score += 1
 
-        return min(score, MAX_SCORE)
+        return max(MIN_SCORE, min(score, MAX_SCORE))
 
-    def _extract_tool_names_from_calls(self, content: Dict) -> List[str]:
-        """从 tool_calls 中提取工具名称"""
-        tool_names = []
+    @staticmethod
+    def _extract_tool_names_from_calls(content: Dict[str, Any]) -> List[str]:
+        tool_names: List[str] = []
         if content.get("tool_calls"):
             for tool_call in content.get("tool_calls", []):
                 if isinstance(tool_call, dict) and tool_call.get("name"):
-                    tool_names.append(tool_call.get("name"))
+                    tool_names.append(tool_call["name"])
         return tool_names
 
     @staticmethod
     def _unique_names(names: List[str]) -> List[str]:
-        """去重保序（替代 set() 的任意顺序）"""
         seen = set()
-        result = []
+        result: List[str] = []
         for name in names:
             if name not in seen:
                 seen.add(name)
                 result.append(name)
         return result
 
-    def _extract_tags(self, content: Dict, tool_names: List[str] = None) -> List[str]:
-        """提取标签"""
-        tags = []
+    def _extract_tags(self, content: Dict[str, Any], tool_names: Optional[List[str]] = None) -> List[str]:
+        tags: List[str] = []
 
         if content.get("task_type"):
-            tags.append(content.get("task_type"))
+            tags.append(content["task_type"])
 
         if content.get("agent_role"):
-            tags.append(content.get("agent_role"))
+            tags.append(content["agent_role"])
 
         tags.extend(tool_names if tool_names is not None else self._extract_tool_names_from_calls(content))
-
         return self._unique_names(tags)
 
-    def _extract_tools(self, content: Dict, tool_names: List[str] = None) -> List[str]:
-        """提取使用的工具"""
-        tools = []
+    def _extract_tools(self, content: Dict[str, Any], tool_names: Optional[List[str]] = None) -> List[str]:
+        tools: List[str] = []
 
         if content.get("tools_used"):
             tools.extend(content.get("tools_used", []))
 
         tools.extend(tool_names if tool_names is not None else self._extract_tool_names_from_calls(content))
-
         return self._unique_names(tools)
 
-    @hook_manager.wrap_hooks("curator_manager_evaluate_all_before", "curator_manager_evaluate_all_after")
-    def evaluate_all(self) -> Dict:
-        """评估所有 raw 会话"""
+    def evaluate_all(self) -> Dict[str, Any]:
         if not self.enabled:
             return {"success": False, "error": "curator disabled"}
 
-        raw_sessions = database_manager.session_get_by_status(SessionStatus.RAW.value)
-
-        results = []
-        for row in raw_sessions:
-            session_id = row["session_id"]
-            result = self.evaluate_session(session_id)
-            results.append(result)
-
+        raw_sessions = self._db.session_get_by_status(SessionStatus.RAW.value)
+        results = [self.evaluate_session(row["session_id"]) for row in raw_sessions]
         success_results = [r for r in results if "error" not in r]
         return {
             "total": len(results),
@@ -237,6 +209,3 @@ class CuratorManager(BaseManager):
             "low_value": len([r for r in success_results if not r.get("is_high_value")]),
             "results": results,
         }
-
-
-curator_manager = CuratorManager()

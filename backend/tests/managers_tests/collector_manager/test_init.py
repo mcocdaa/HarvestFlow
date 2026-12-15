@@ -1,49 +1,36 @@
 # @file backend/tests/managers_tests/collector_manager/test_init.py
-# @brief CollectorManager 初始化测试
-# @create 2026-03-27
+# @brief CollectorManager constructor and Settings watch-folder wiring tests
 
-import argparse
+from unittest.mock import MagicMock
 
+from core.settings import Settings
 from managers.collector_manager import CollectorManager
 
 
 class TestCollectorManagerInit:
-    def setup_method(self):
-        self.manager = CollectorManager()
+    def test_init_parses_watch_folders(self, tmp_path):
+        settings = Settings(watch_folders="/folder1, /folder2,/folder3", data_dir=tmp_path)
+        manager = CollectorManager(
+            sessions=MagicMock(),
+            data_dir=settings.data_dir,
+            watch_folders=settings.watch_folders,
+        )
+        assert manager.watch_folders == ["/folder1", "/folder2", "/folder3"]
 
-    def test_register_arguments(self):
-        parser = argparse.ArgumentParser()
-        self.manager.register_arguments(parser)
+    def test_init_empty_watch_folders(self, tmp_path):
+        settings = Settings(watch_folders="", data_dir=tmp_path)
+        manager = CollectorManager(
+            sessions=MagicMock(),
+            data_dir=settings.data_dir,
+            watch_folders=settings.watch_folders,
+        )
+        assert manager.watch_folders == []
 
-    def test_init_parses_watch_folders(self, args_minimal):
-        args_minimal.watch_folders = "/folder1, /folder2,/folder3"
-        self.manager.init(args_minimal)
-
-        assert self.manager.watch_folders == ["/folder1", "/folder2", "/folder3"]
-
-    def test_init_empty_watch_folders(self, args_minimal):
-        args_minimal.watch_folders = ""
-        self.manager.init(args_minimal)
-
-        assert self.manager.watch_folders == []
-
-    def test_init_skips_empty_folders_in_split(self, args_minimal):
-        args_minimal.watch_folders = " /folder1,, /folder2 ,"
-        self.manager.init(args_minimal)
-
-        assert self.manager.watch_folders == ["/folder1", "/folder2"]
-        assert len(self.manager.watch_folders) == 2
-
-    def test_init_uses_setting_manager_fallback(self, args_minimal):
-        from core import setting_manager
-        original = setting_manager.get("WATCH_FOLDERS")
-        setting_manager.set("WATCH_FOLDERS", " /one, /two ")
-
-        if hasattr(args_minimal, 'watch_folders'):
-            delattr(args_minimal, 'watch_folders')
-        self.manager.init(args_minimal)
-
-        assert self.manager.watch_folders == ["/one", "/two"]
-
-        if original is not None:
-            setting_manager.set("WATCH_FOLDERS", original)
+    def test_init_skips_empty_folders_in_split(self, tmp_path):
+        settings = Settings(watch_folders=" /folder1,, /folder2 ,", data_dir=tmp_path)
+        manager = CollectorManager(
+            sessions=MagicMock(),
+            data_dir=settings.data_dir,
+            watch_folders=settings.watch_folders,
+        )
+        assert manager.watch_folders == ["/folder1", "/folder2"]

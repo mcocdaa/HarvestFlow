@@ -1,5 +1,11 @@
-# @file plugins/examples/collector-example/__init__.py
-# @brief Example collector plugin entry
-# @create 2026-03-28
+# @file plugins/examples/collector_example/__init__.py
+# @brief Example collector plugin entrypoint (SessionCollector protocol)
 
-from plugins.examples.collector_example.hooks import *  # noqa: F403
+from core.protocols import PluginContext, PluginRegistry
+from plugins.examples.collector_example.backend import ExampleCollector
+
+__all__ = ["ExampleCollector", "register"]
+
+
+def register(registry: PluginRegistry, context: PluginContext) -> None:
+    registry.register_collector(context.plugin_key, ExampleCollector(context.config))

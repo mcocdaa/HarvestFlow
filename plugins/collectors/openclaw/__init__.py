@@ -1,10 +1,15 @@
 # @file plugins/collectors/openclaw/__init__.py
-# @brief OpenClaw 采集器插件入口
-# @create 2026-03-27
+# @brief OpenClaw collector plugin entrypoint (typed SessionCollector registration)
 
-from plugins.collectors.openclaw.hooks import *  # noqa: F403
-from plugins.collectors.openclaw.backend import on_load
-from plugins.common import call_on_load
+from core.protocols import PluginContext, PluginRegistry
+from plugins.collectors.openclaw.backend import OpenClawCollector, build_collector
 
-# 调用 on_load 来初始化采集器（失败仅记录日志，不中断导入）
-call_on_load(on_load, "[OpenClaw]")
+__all__ = ["OpenClawCollector", "build_collector", "register"]
+
+
+def register(registry: PluginRegistry, context: PluginContext) -> None:
+    collector = build_collector(
+        config=context.config,
+        agents_dir=context.settings.openclaw_agents_dir,
+    )
+    registry.register_collector(context.plugin_key, collector)

@@ -1,50 +1,73 @@
 # @file backend/tests/plugins_tests/test_entries.py
-# @brief 插件入口导入冒烟测试
-# @create 2026-08-10
+# @brief Typed plugin register(registry, context) smoke tests
 
-import importlib
 import sys
 from pathlib import Path
 
-import pytest
-
-# 项目根（plugins/ 与 backend/ 的父目录）加入 sys.path
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 for p in [str(PROJECT_ROOT), str(PROJECT_ROOT / "backend")]:
     if p not in sys.path:
         sys.path.insert(0, p)
 
-from core.hook_manager import hook_manager  # noqa: E402
+from core.protocols import PluginContext, PluginRegistry  # noqa: E402
+from core.settings import Settings  # noqa: E402
 
 
-@pytest.fixture(autouse=True)
-def clean_hooks():
-    """每个用例后清理钩子，避免污染其他测试"""
-    yield
-    hook_manager.clear()
+def _make_context(plugin_key: str) -> PluginContext:
+    return PluginContext(
+        plugin_key=plugin_key,
+        settings=Settings(),
+        manifest={},
+        config={},
+        plugin_path=PROJECT_ROOT / "plugins" / plugin_key,
+    )
 
 
 class TestPluginEntries:
-    def test_openclaw_collector_imports_and_registers_hooks(self):
-        import plugins.collectors.openclaw  # noqa: F401
+    def test_openclaw_collector_registers_typed_collector(self):
+        import plugins.collectors.openclaw as mod
 
-        # 其他测试可能已加载该模块（sys.modules 缓存 + 钩子被清理），
-        # reload hooks 子模块强制重新执行注册
-        importlib.reload(plugins.collectors.openclaw.hooks)
+        registry = PluginRegistry()
+        mod.register(registry, _make_context("collectors/openclaw"))
+        assert len(registry.collectors) == 1
+        assert registry.collectors[0].name == "openclaw"
 
-        assert "collector_manager_scan_after" in hook_manager._hooks
-        assert "collector_manager_parse_before" in hook_manager._hooks
+    def test_openclaw_curator_registers_typed_scorer(self):
+        import plugins.curators.openclaw as mod
 
-    def test_infisical_imports_and_registers_hooks(self):
-        import plugins.services.infisical  # noqa: F401
+        registry = PluginRegistry()
+        mod.register(registry, _make_context("curators/openclaw"))
+        assert len(registry.scorers) == 1
+        assert registry.scorers[0].name == "openclaw"
 
-        importlib.reload(plugins.services.infisical.hooks)
+    def test_pii_cleaner_registers_typed_sanitizer(self):
+        import plugins.curators.pii_cleaner as mod
 
-        assert "secrets_manager_register_arguments" in hook_manager._hooks
-        assert "secrets_manager_init_before" in hook_manager._hooks
+        registry = PluginRegistry()
+        mod.register(registry, _make_context("curators/pii_cleaner"))
+        assert len(registry.sanitizers) == 1
+        assert registry.sanitizers[0].name == "pii_cleaner"
 
-    def test_example_plugins_import(self):
-        import plugins.examples.collector_example  # noqa: F401
-        import plugins.examples.curator_example  # noqa: F401
-        import plugins.examples.reviewer_example  # noqa: F401
-        import plugins.examples.service_example  # noqa: F401
+    def test_infisical_registers_secrets_client_factory(self):
+        import plugins.services.infisical as mod
+
+        registry = PluginRegistry()
+        mod.register(registry, _make_context("services/infisical"))
+        assert len(registry.secrets_client_factories) == 1
+
+    def test_example_plugins_register_cleanly(self):
+        import plugins.examples.collector_example as ce
+        import plugins.examples.curator_example as cue
+        import plugins.examples.reviewer_example as re_mod
+        import plugins.examples.service_example as se
+
+        registry = PluginRegistry()
+        ce.register(registry, _make_context("examples/collector_example"))
+        cue.register(registry, _make_context("examples/curator_example"))
+        re_mod.register(registry, _make_context("examples/reviewer_example"))
+        se.register(registry, _make_context("examples/service_example"))
+
+        assert len(registry.collectors) == 1
+        assert len(registry.scorers) == 1
+        assert len(registry.review_extensions) == 1
+        assert len(registry.route_registrars) == 1

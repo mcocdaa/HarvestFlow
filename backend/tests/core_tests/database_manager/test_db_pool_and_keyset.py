@@ -52,9 +52,8 @@ class TestDbPoolAndKeyset:
 
     def test_composite_indexes_exist(self, tmp_path):
         db_path = str(tmp_path / "test_indexes.db")
-        manager = DatabaseManager()
-        import argparse
-        manager.init(argparse.Namespace(db_path=db_path))
+        manager = DatabaseManager(db_path)
+        manager.initialize()
 
         with manager._pool.reader() as conn:
             indexes = [
@@ -69,9 +68,8 @@ class TestDbPoolAndKeyset:
 
     def test_keyset_cursor_pagination(self, tmp_path):
         db_path = str(tmp_path / "test_keyset.db")
-        manager = DatabaseManager()
-        import argparse
-        manager.init(argparse.Namespace(db_path=db_path))
+        manager = DatabaseManager(db_path)
+        manager.initialize()
 
         # 写入 15 条测试数据，时间有序
         for i in range(15):

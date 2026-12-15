@@ -1,49 +1,43 @@
 # @file backend/tests/api_tests/test_managers_api.py
-# @brief Curator/Reviewer/Exporter/Plugins API 路由层测试（TestClient 直测）
-# @create 2026-08-15
+# @brief Curator/Reviewer/Collector/Exporter/Plugins API route tests via isolated AppContainer
 
-import json
 import io
+import json
 import zipfile
-from pathlib import Path
 
 import pytest
+import yaml
 from fastapi.testclient import TestClient
 
-from core.hook_manager import hook_manager
+from core.settings import Settings
+from main import create_app
 
 
 @pytest.fixture
-def client(args_with_db_path, tmp_path, monkeypatch):
-    from main import create_app, init_app
-
-    from core import plugin_manager
-
-    args = args_with_db_path
-    args.db_path = str(tmp_path / "test.db")
-    args.data_dir = str(tmp_path / "data")
-    monkeypatch.setattr(plugin_manager, "plugins_dir", Path(str(tmp_path / "plugins")).resolve())
-    monkeypatch.setattr(plugin_manager, "plugins", {})
-    monkeypatch.setattr(plugin_manager, "loaded_plugins", {})
-    monkeypatch.setattr(plugin_manager, "plugin_modules", {})
-    (tmp_path / "plugins").mkdir()
-
-    hook_manager.clear()
-    init_app(args)
-    app = create_app()
+def client(tmp_path):
+    plugins_dir = tmp_path / "plugins"
+    plugins_dir.mkdir()
+    settings = Settings(
+        db_path=tmp_path / "test.db",
+        data_dir=tmp_path / "data",
+        plugins_dir=plugins_dir,
+    )
+    app = create_app(settings=settings, load_plugins=False)
     with TestClient(app) as c:
         yield c
 
 
 @pytest.fixture
 def make_session_file(tmp_path):
-    """构造核心层可解析的标准 .json 会话文件（.jsonl 由采集器插件负责）"""
     def _make(session_id, role="user", content="hello"):
         path = tmp_path / f"{session_id}.json"
-        path.write_text(json.dumps({
-            "session_id": session_id,
-            "messages": [{"role": role, "content": content}],
-        }), encoding="utf-8")
+        path.write_text(
+            json.dumps({
+                "session_id": session_id,
+                "messages": [{"role": role, "content": content}],
+            }),
+            encoding="utf-8",
+        )
         return str(path)
 
     return _make
@@ -75,7 +69,11 @@ class TestCuratorAPI:
 
         resp = client.get("/api/v1/curator/status")
         assert resp.status_code == 200
-        assert "enabled" in resp.json()
+        body = resp.json()
+        assert body["enabled"] is True
+        assert body["auto_approve_threshold"] == 5
+        assert body["score_min"] == 1
+        assert body["score_max"] == 5
 
     def test_evaluate_all(self, client, import_session):
         import_session("cur-002")
@@ -95,7 +93,6 @@ class TestCuratorAPI:
 
 class TestReviewerAPI:
     def test_approve_missing_session_404(self, client):
-        """缺失会话应为 404（与 GET /sessions、curator 一致）"""
         resp = client.post("/api/v1/reviewer/approve/nope")
         assert resp.status_code == 404
         assert resp.json()["detail"] == "session not found"
@@ -117,9 +114,10 @@ class TestReviewerAPI:
         import_session("rev-002")
         client.post("/api/v1/curator/evaluate/rev-002")
 
-        resp = client.post("/api/v1/reviewer/approve/rev-002")
+        resp = client.post("/api/v1/reviewer/approve/rev-002", params={"score": 4})
         assert resp.status_code == 200
         assert resp.json()["session"]["status"] == "approved"
+        assert resp.json()["session"]["quality_manual_score"] == 4
 
         resp = client.get("/api/v1/reviewer/audit-logs")
         logs = resp.json()["logs"]
@@ -147,22 +145,32 @@ class TestReviewerAPI:
         assert resp.status_code == 200
         assert resp.json()["success"] == 2
 
-    def test_extra_fields_from_hook(self, client):
-        """审核插件经 after 钩子贡献扩展字段"""
-        def extra_fields(result, self):
-            return list(result) + [{"name": "use_case", "label": "使用场景", "type": "text"}]
+    def test_extra_fields_from_typed_review_extension(self, client):
+        class CustomReviewExt:
+            name = "custom-review"
 
-        hook_manager.register("reviewer_manager_extra_fields_after", extra_fields)
+            def extra_fields(self):
+                return [{"name": "use_case", "label": "使用场景", "type": "text"}]
+
+            def validate_review(self, session, action, extras=None):
+                return None
+
+        client.app.state.container.registry.register_review_extension("reviewers/custom", CustomReviewExt())
         resp = client.get("/api/v1/reviewer/extra-fields")
         assert resp.status_code == 200
         assert resp.json()["fields"] == [{"name": "use_case", "label": "使用场景", "type": "text"}]
 
-    def test_review_validation_hook_blocks(self, client, import_session):
-        """before 钩子返回错误时短路审批（400）"""
-        def block(self, session_id, target_status, action, notes=None, score=None, extras=None):
-            return {"session_id": session_id, "error": "插件校验失败"}
+    def test_review_validation_extension_blocks(self, client, import_session):
+        class BlockingReviewExt:
+            name = "blocking-review"
 
-        hook_manager.register("reviewer_manager_review_before", block)
+            def extra_fields(self):
+                return []
+
+            def validate_review(self, session, action, extras=None):
+                return "插件校验失败"
+
+        client.app.state.container.registry.register_review_extension("reviewers/blocking", BlockingReviewExt())
         import_session("rev-block")
         client.post("/api/v1/curator/evaluate/rev-block")
 
@@ -171,16 +179,18 @@ class TestReviewerAPI:
         assert resp.json()["detail"] == "插件校验失败"
 
     def test_review_extras_persisted(self, client, tmp_path):
-        """审批携带的 extras 存入 sessions.review_meta"""
         session_id = "rev-ext"
         session_file = tmp_path / f"{session_id}.json"
-        session_file.write_text(json.dumps({
-            "session_id": session_id,
-            "messages": [
-                {"role": "user", "content": "hi"},
-                {"role": "assistant", "content": "yo"},
-            ],
-        }), encoding="utf-8")
+        session_file.write_text(
+            json.dumps({
+                "session_id": session_id,
+                "messages": [
+                    {"role": "user", "content": "hi"},
+                    {"role": "assistant", "content": "yo"},
+                ],
+            }),
+            encoding="utf-8",
+        )
         client.post("/api/v1/collector/import", params={"file_path": str(session_file)})
         client.post(f"/api/v1/curator/evaluate/{session_id}")
 
@@ -227,7 +237,6 @@ class TestCollectorWatchAPI:
         first = resp.json()["results"][str(folder)]
         assert first["imported"] == 1
 
-        # 再次运行：已导入的会话被跳过
         resp = client.post("/api/v1/collector/watch-run")
         second = resp.json()["results"][str(folder)]
         assert second["skipped"] == 1
@@ -238,6 +247,10 @@ class TestExporterAPI:
         resp = client.get("/api/v1/exporter/formats")
         assert resp.status_code == 200
         assert resp.json()["formats"] == ["sharegpt", "alpaca"]
+
+        resp_all = client.get("/api/v1/exporter/formats", params={"all": True})
+        assert resp_all.status_code == 200
+        assert resp_all.json()["formats"] == ["sharegpt", "alpaca", "openai", "dpo"]
 
     def test_export_without_data(self, client):
         resp = client.post("/api/v1/exporter/export", json={})
@@ -256,10 +269,8 @@ class TestExporterAPI:
         assert resp.status_code == 200
         assert resp.json()["exports"][0]["export_format"] == "sharegpt"
 
-    def test_download_export(self, client, import_session, tmp_path, monkeypatch):
-        from managers.exporter_manager import exporter_manager
-
-        monkeypatch.setattr(exporter_manager, "output_dir", str(tmp_path))
+    def test_download_export(self, client, import_session, tmp_path):
+        client.app.state.container.exporter.output_dir = str(tmp_path)
         import_session("dl-001")
         client.post("/api/v1/curator/evaluate/dl-001")
         client.post("/api/v1/reviewer/approve/dl-001")
@@ -271,24 +282,18 @@ class TestExporterAPI:
         assert "attachment" in resp.headers["content-disposition"]
         assert resp.content
 
-    def test_download_export_rejects_traversal(self, client, tmp_path, monkeypatch):
-        from managers.exporter_manager import exporter_manager
-
-        monkeypatch.setattr(exporter_manager, "output_dir", str(tmp_path))
+    def test_download_export_rejects_traversal(self, client, tmp_path):
+        client.app.state.container.exporter.output_dir = str(tmp_path)
         resp = client.get("/api/v1/exporter/download", params={"filename": "../app.db"})
         assert resp.status_code == 400
 
-    def test_download_export_missing(self, client, tmp_path, monkeypatch):
-        from managers.exporter_manager import exporter_manager
-
-        monkeypatch.setattr(exporter_manager, "output_dir", str(tmp_path))
+    def test_download_export_missing(self, client, tmp_path):
+        client.app.state.container.exporter.output_dir = str(tmp_path)
         resp = client.get("/api/v1/exporter/download", params={"filename": "none.jsonl"})
         assert resp.status_code == 404
 
-    def test_download_export_zip(self, client, import_session, tmp_path, monkeypatch):
-        from managers.exporter_manager import exporter_manager
-
-        monkeypatch.setattr(exporter_manager, "output_dir", str(tmp_path))
+    def test_download_export_zip(self, client, import_session, tmp_path):
+        client.app.state.container.exporter.output_dir = str(tmp_path)
         import_session("zip-001")
         client.post("/api/v1/curator/evaluate/zip-001")
         client.post("/api/v1/reviewer/approve/zip-001")
@@ -323,47 +328,50 @@ class TestPluginsAPI:
         assert resp.json()["detail"] == "Plugin not found"
 
     def test_enable_persist_failure_400(self, client, monkeypatch):
-        """插件存在但注册表不可写（如只读挂载）应返回 400 而非 404"""
-        from core import plugin_manager
-
-        monkeypatch.setitem(plugin_manager.plugins, "reviewers/example", {
+        pm = client.app.state.container.plugins
+        pm.plugins["reviewers/example"] = {
             "enabled": False,
             "path": "",
             "name": "example",
             "type": "reviewer",
             "manifest": {},
-        })
-        monkeypatch.setattr(plugin_manager, "_set_enabled_in_yaml", lambda key, enabled: False)
+        }
+        monkeypatch.setattr(pm, "_set_enabled_in_yaml", lambda key, enabled: False)
 
         resp = client.post("/api/v1/plugins/enable", params={"key": "reviewers/example"})
         assert resp.status_code == 400
         assert "read-only" in resp.json()["detail"]
 
-    def test_toggle_with_inline_comment(self, client, tmp_path, monkeypatch):
-        """key 行带同行注释时 enable/disable 应仍生效（回归测试）"""
-        from core import plugin_manager
-
-        registry = tmp_path / "plugins" / "plugins.yaml"
+    def test_toggle_structured_yaml_with_sibling_fields(self, client, tmp_path):
+        pm = client.app.state.container.plugins
+        plugins_dir = tmp_path / "plugins"
+        plugin_dir = plugins_dir / "collectors" / "demo"
+        plugin_dir.mkdir(parents=True)
+        (plugin_dir / "plugin.yaml").write_text(
+            'name: "Demo Collector"\ntype: "collector"\nversion: "1.0.0"\n',
+            encoding="utf-8",
+        )
+        (plugin_dir / "__init__.py").write_text(
+            "def register(registry, context):\n    pass\n",
+            encoding="utf-8",
+        )
+        registry = plugins_dir / "plugins.yaml"
         registry.write_text(
             "plugins:\n"
-            "  collectors/openclaw:   # OpenClaw 会话采集器\n"
+            "  collectors/demo:\n"
+            "    path: collectors/demo\n"
             "    enabled: true\n",
             encoding="utf-8",
         )
-        (tmp_path / "plugins" / "collectors" / "openclaw").mkdir(parents=True)
-        (tmp_path / "plugins" / "collectors" / "openclaw" / "plugin.yaml").write_text(
-            'name: "OpenClaw Collector"\ntype: "collector"\nversion: "1.0.0"\n',
-            encoding="utf-8",
-        )
-        monkeypatch.setattr(plugin_manager, "plugins_dir", Path(str(tmp_path / "plugins")).resolve())
-        monkeypatch.setattr(plugin_manager, "plugins", plugin_manager._load_registry())
+        pm.discover()
 
-        resp = client.post("/api/v1/plugins/disable", params={"key": "collectors/openclaw"})
+        resp = client.post("/api/v1/plugins/disable", params={"key": "collectors/demo"})
         assert resp.status_code == 200
-        content = registry.read_text(encoding="utf-8")
-        assert "enabled: false" in content
-        assert "# OpenClaw 会话采集器" in content
+        parsed = yaml.safe_load(registry.read_text(encoding="utf-8"))
+        assert parsed["plugins"]["collectors/demo"]["enabled"] is False
+        assert parsed["plugins"]["collectors/demo"]["path"] == "collectors/demo"
 
-        resp = client.post("/api/v1/plugins/enable", params={"key": "collectors/openclaw"})
+        resp = client.post("/api/v1/plugins/enable", params={"key": "collectors/demo"})
         assert resp.status_code == 200
-        assert "enabled: true" in registry.read_text(encoding="utf-8")
+        parsed = yaml.safe_load(registry.read_text(encoding="utf-8"))
+        assert parsed["plugins"]["collectors/demo"]["enabled"] is True

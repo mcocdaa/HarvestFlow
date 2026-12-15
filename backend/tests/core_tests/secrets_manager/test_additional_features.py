@@ -11,16 +11,16 @@ class TestSecretsManagerAdditionalFeatures:
     def setup_method(self):
         self.manager = SecretsManager()
 
-    def test_generate_random_secret(self, args_minimal):
-        self.manager.init(args_minimal, [])
+    def test_generate_random_secret(self):
+        self.manager.initialize([])
         result = self.manager._generate_random_secret()
         assert len(result) > 0
         assert isinstance(result, str)
         decoded = base64.urlsafe_b64decode(result)
         assert len(decoded) == 24
 
-    def test_validate_required_passes_when_all_have_values(self, args_minimal):
-        self.manager.init(args_minimal, [])
+    def test_validate_required_passes_when_all_have_values(self):
+        self.manager.initialize([])
         self.manager.secret_defs = [
             {"name": "KEY1", "level": "required"},
             {"name": "KEY2", "level": "optional"},
@@ -28,42 +28,42 @@ class TestSecretsManagerAdditionalFeatures:
         self.manager._set_cache("KEY1", "value1")
         assert self.manager._validate_required() is True
 
-    def test_validate_required_fails_when_missing_required(self, args_minimal):
-        self.manager.init(args_minimal, [])
+    def test_validate_required_fails_when_missing_required(self):
+        self.manager.initialize([])
         self.manager.secret_defs = [
             {"name": "MISSING_KEY", "level": "required"},
         ]
         assert self.manager._validate_required() is False
 
-    def test_cache_set_and_get(self, args_minimal):
-        self.manager.init(args_minimal, [])
+    def test_cache_set_and_get(self):
+        self.manager.initialize([])
         self.manager._set_cache("TEST_KEY", "test_value")
         assert self.manager._get_cache("TEST_KEY") == "test_value"
 
-    def test_get_cache_returns_none_for_nonexistent(self, args_minimal):
-        self.manager.init(args_minimal, [])
+    def test_get_cache_returns_none_for_nonexistent(self):
+        self.manager.initialize([])
         assert self.manager._get_cache("NONEXISTENT") is None
 
-    def test_get_secret_returns_cached_value(self, args_minimal):
-        self.manager.init(args_minimal, [])
+    def test_get_secret_returns_cached_value(self):
+        self.manager.initialize([])
         self.manager._set_cache("TEST_KEY", "cached_value")
         assert self.manager.get_secret("TEST_KEY") == "cached_value"
 
-    def test_get_secret_returns_empty_for_nonexistent(self, args_minimal):
-        self.manager.init(args_minimal, [])
+    def test_get_secret_returns_empty_for_nonexistent(self):
+        self.manager.initialize([])
         assert self.manager.get_secret("NONEXISTENT") == ""
 
-    def test_refresh_secret_updates_cache(self, args_minimal):
-        self.manager.init(args_minimal, [{"name": "TEST_KEY", "level": "optional"}])
+    def test_refresh_secret_updates_cache(self):
+        self.manager.initialize([{"name": "TEST_KEY", "level": "optional"}])
         self.manager._set_cache("TEST_KEY", "old_value")
         result = self.manager.refresh_secret("TEST_KEY")
         assert result == "old_value"
 
-    def test_refresh_secret_waits_when_already_refreshing(self, args_minimal):
+    def test_refresh_secret_waits_when_already_refreshing(self):
         import threading
         import time
 
-        self.manager.init(args_minimal, [{"name": "TEST_KEY", "level": "optional"}])
+        self.manager.initialize([{"name": "TEST_KEY", "level": "optional"}])
         self.manager._set_cache("TEST_KEY", "cached_value")
 
         # 模拟已有刷新进行中：后台线程稍后完成刷新并 set Event
@@ -82,8 +82,8 @@ class TestSecretsManagerAdditionalFeatures:
         result = self.manager.refresh_secret("TEST_KEY")
         assert result == "fresh_value"
 
-    def test_load_all_secrets_populates_cache(self, args_minimal):
-        self.manager.init(args_minimal, [])
+    def test_load_all_secrets_populates_cache(self):
+        self.manager.initialize([])
         self.manager.secret_defs = [
             {"name": "TEST1", "level": "optional", "default": "val1"},
             {"name": "TEST2", "level": "optional", "default": "val2"},
@@ -92,8 +92,8 @@ class TestSecretsManagerAdditionalFeatures:
         assert self.manager.get_secret("TEST1") == "val1"
         assert self.manager.get_secret("TEST2") == "val2"
 
-    def test_resolve_secret_value_returns_client_value_when_available(self, args_minimal):
-        self.manager.init(args_minimal, [])
+    def test_resolve_secret_value_returns_client_value_when_available(self):
+        self.manager.initialize([])
         self.manager.client.set_secret("TEST_KEY", "client_value")
         result = self.manager._resolve_secret_value({
             "name": "TEST_KEY",
@@ -101,8 +101,8 @@ class TestSecretsManagerAdditionalFeatures:
         })
         assert result == ("client_value", "config")
 
-    def test_resolve_secret_value_returns_random_for_required_no_client(self, args_minimal):
-        self.manager.init(args_minimal, [])
+    def test_resolve_secret_value_returns_random_for_required_no_client(self):
+        self.manager.initialize([])
         result = self.manager._resolve_secret_value({
             "name": "TEST_KEY",
             "level": "required",
@@ -110,8 +110,8 @@ class TestSecretsManagerAdditionalFeatures:
         assert len(result[0]) > 0
         assert isinstance(result[0], str)
 
-    def test_resolve_secret_value_required_generates_random_when_upload_fails(self, args_minimal, monkeypatch):
-        self.manager.init(args_minimal, [])
+    def test_resolve_secret_value_required_generates_random_when_upload_fails(self, monkeypatch):
+        self.manager.initialize([])
         called = False
 
         def mock_set_secret(*args, **kwargs):
@@ -129,8 +129,8 @@ class TestSecretsManagerAdditionalFeatures:
         assert len(result[0]) > 0
         assert isinstance(result[0], str)
 
-    def test_resolve_secret_value_returns_default_when_no_client_no_value(self, args_minimal):
-        self.manager.init(args_minimal, [])
+    def test_resolve_secret_value_returns_default_when_no_client_no_value(self):
+        self.manager.initialize([])
         result = self.manager._resolve_secret_value({
             "name": "TEST_KEY",
             "level": "optional",
@@ -138,8 +138,8 @@ class TestSecretsManagerAdditionalFeatures:
         })
         assert result == ("my_default", "default")
 
-    def test_resolve_secret_value_returns_empty_when_no_client_no_default(self, args_minimal):
-        self.manager.init(args_minimal, [])
+    def test_resolve_secret_value_returns_empty_when_no_client_no_default(self):
+        self.manager.initialize([])
         result = self.manager._resolve_secret_value({
             "name": "TEST_KEY",
             "level": "optional",

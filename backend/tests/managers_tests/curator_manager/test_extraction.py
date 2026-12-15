@@ -1,67 +1,42 @@
 # @file backend/tests/managers_tests/curator_manager/test_extraction.py
-# @brief CuratorManager 标签和工具提取测试
-# @create 2026-03-27
+# @brief CuratorManager tag and tool extraction tests
+
+from unittest.mock import MagicMock
 
 from managers.curator_manager import CuratorManager
 
 
 class TestCuratorManagerExtraction:
     def setup_method(self):
-        self.manager = CuratorManager()
+        self.manager = CuratorManager(db=MagicMock(), sessions=MagicMock())
 
     def test_extract_tags_from_task_type_and_role(self):
-        content = {
-            "task_type": "debugging",
-            "agent_role": "coder"
-        }
+        content = {"task_type": "debugging", "agent_role": "coder"}
         tags = self.manager._extract_tags(content)
-
-        assert "debugging" in tags
-        assert "coder" in tags
-        assert len(tags) == 2
+        assert tags == ["debugging", "coder"]
 
     def test_extract_tags_from_tool_calls(self):
         content = {
             "task_type": "coding",
-            "tool_calls": [
-                {"name": "python"},
-                {"name": "bash"}
-            ]
+            "tool_calls": [{"name": "python"}, {"name": "bash"}],
         }
         tags = self.manager._extract_tags(content)
-
-        assert "coding" in tags
-        assert "python" in tags
-        assert "bash" in tags
+        assert tags == ["coding", "python", "bash"]
 
     def test_extract_tags_removes_duplicates(self):
-        content = {
-            "task_type": "python",
-            "tool_calls": [{"name": "python"}]
-        }
-        tags = self.manager._extract_tags(content)
-
-        assert len(tags) == 1
-        assert "python" in tags
+        content = {"task_type": "python", "tool_calls": [{"name": "python"}]}
+        assert self.manager._extract_tags(content) == ["python"]
 
     def test_extract_tools_from_both_sources(self):
         content = {
             "tools_used": ["tool1", "tool2"],
-            "tool_calls": [{"name": "tool2"}, {"name": "tool3"}]
+            "tool_calls": [{"name": "tool2"}, {"name": "tool3"}],
         }
-        tools = self.manager._extract_tools(content)
-
-        assert set(tools) == {"tool1", "tool2", "tool3"}
+        assert set(self.manager._extract_tools(content)) == {"tool1", "tool2", "tool3"}
 
     def test_extract_tools_removes_duplicates(self):
-        content = {
-            "tools_used": ["tool1", "tool1"],
-            "tool_calls": [{"name": "tool1"}]
-        }
-        tools = self.manager._extract_tools(content)
-
-        assert len(tools) == 1
-        assert "tool1" in tools
+        content = {"tools_used": ["tool1", "tool1"], "tool_calls": [{"name": "tool1"}]}
+        assert self.manager._extract_tools(content) == ["tool1"]
 
     def test_extract_tool_names_skips_non_dict_and_missing_name(self):
         content = {
@@ -72,7 +47,4 @@ class TestCuratorManagerExtraction:
                 None,
             ]
         }
-        tools = self.manager._extract_tool_names_from_calls(content)
-
-        assert len(tools) == 1
-        assert "valid_tool" in tools
+        assert self.manager._extract_tool_names_from_calls(content) == ["valid_tool"]

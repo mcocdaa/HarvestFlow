@@ -1,35 +1,57 @@
 # @file backend/tests/plugins_tests/test_reviewer_example.py
-# @brief 示例审核插件测试（钩子注册与字段贡献）
-# @create 2026-09-18
+# @brief Example reviewer plugin tests (typed ReviewExtension protocol)
 
-import importlib
 import sys
 from pathlib import Path
 
-# 项目根（plugins/ 与 backend/ 的父目录）加入 sys.path
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 for p in (str(PROJECT_ROOT), str(PROJECT_ROOT / "backend")):
     if p not in sys.path:
         sys.path.insert(0, p)
 
-from core.hook_manager import hook_manager  # noqa: E402
-from managers.reviewer_manager import reviewer_manager  # noqa: E402
+from core.protocols import PluginContext, PluginRegistry  # noqa: E402
+from core.settings import Settings  # noqa: E402
+from managers.reviewer_manager import ReviewerManager  # noqa: E402
+from managers.session_manager import SessionManager  # noqa: E402
+from plugins.reviewers.example import register as register_reviewer_example  # noqa: E402
+from plugins.reviewers.example.backend import validate_review  # noqa: E402
 
 
-def test_example_plugin_registers_hooks():
-    """导入示例插件 hooks 后：扩展字段经 after 钩子聚合"""
-    hook_manager.clear()
-    import plugins.reviewers.example.hooks as hooks_module  # noqa: F401
+def test_example_plugin_registers_review_extension(db_manager, tmp_path):
+    registry = PluginRegistry()
+    context = PluginContext(
+        plugin_key="reviewers/example",
+        settings=Settings(data_dir=tmp_path, db_path=tmp_path / "test.db"),
+        manifest={},
+        config={},
+        plugin_path=PROJECT_ROOT / "plugins" / "reviewers" / "example",
+    )
+    register_reviewer_example(registry, context)
 
-    importlib.reload(hooks_module)
-    fields = reviewer_manager.get_extra_fields()
+    sessions = SessionManager(db=db_manager, data_dir=tmp_path, registry=registry)
+    reviewer = ReviewerManager(db=db_manager, sessions=sessions, registry=registry)
+
+    fields = reviewer.get_extra_fields()
     assert [f["name"] for f in fields] == ["data_quality", "use_case", "needs_review"]
     assert fields[0]["type"] == "select"
-    hook_manager.clear()
 
 
 def test_validate_review_skips_non_approve_actions():
-    """非 approve 动作不触发校验（无需数据库）"""
-    from plugins.reviewers.example.backend import validate_review
+    assert validate_review({"session_id": "any-session", "content": {"messages": []}}, "reject", {}) is None
 
-    assert validate_review("any-session", "reject", {}) is None
+
+def test_validate_review_blocks_short_session_and_poor_quality():
+    short_session = {"session_id": "s1", "content": {"messages": [{"role": "user", "content": "hi"}]}}
+    assert validate_review(short_session, "approve", {}) is not None
+
+    valid_session = {
+        "session_id": "s2",
+        "content": {
+            "messages": [
+                {"role": "user", "content": "hi"},
+                {"role": "assistant", "content": "hello"},
+            ]
+        },
+    }
+    assert validate_review(valid_session, "approve", {"data_quality": "较差"}) is not None
+    assert validate_review(valid_session, "approve", {"data_quality": "优秀"}) is None

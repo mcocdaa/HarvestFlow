@@ -14,8 +14,8 @@ class TestDatabaseManagerSessions:
         if self.manager.connection:
             self.manager.close()
 
-    def test_session_create_and_get(self, args_with_db_path):
-        self.manager.init(args_with_db_path)
+    def test_session_create_and_get(self, temp_db_path):
+        self.manager.initialize(temp_db_path)
 
         session_data = {
             "session_id": "test-session-001",
@@ -32,14 +32,14 @@ class TestDatabaseManagerSessions:
         assert session["session_id"] == "test-session-001"
         assert session["status"] == "raw"
 
-    def test_session_get_not_found(self, args_with_db_path):
-        self.manager.init(args_with_db_path)
+    def test_session_get_not_found(self, temp_db_path):
+        self.manager.initialize(temp_db_path)
 
         session = self.manager.session_get("nonexistent")
         assert session is None
 
-    def test_session_update(self, args_with_db_path):
-        self.manager.init(args_with_db_path)
+    def test_session_update(self, temp_db_path):
+        self.manager.initialize(temp_db_path)
 
         session_data = {
             "session_id": "test-session-002",
@@ -50,14 +50,14 @@ class TestDatabaseManagerSessions:
 
         updated = self.manager.session_update("test-session-002", {
             "status": "curated",
-            "quality_auto_score": 85
+            "quality_auto_score": 4
         })
         assert updated is not None
         assert updated["status"] == "curated"
-        assert updated["quality_auto_score"] == 85
+        assert updated["quality_auto_score"] == 4
 
-    def test_session_delete(self, args_with_db_path):
-        self.manager.init(args_with_db_path)
+    def test_session_delete(self, temp_db_path):
+        self.manager.initialize(temp_db_path)
 
         session_data = {
             "session_id": "test-session-003",
@@ -72,21 +72,21 @@ class TestDatabaseManagerSessions:
         session = self.manager.session_get("test-session-003")
         assert session is None
 
-    def test_session_update_no_allowed_fields(self, args_with_db_path):
-        self.manager.init(args_with_db_path)
+    def test_session_update_no_allowed_fields(self, temp_db_path):
+        self.manager.initialize(temp_db_path)
         self.manager.session_create({"session_id": "test", "file_path": "/test.json"})
 
         result = self.manager.session_update("test", {})
         assert result is None
 
-    def test_session_delete_not_found(self, args_with_db_path):
-        self.manager.init(args_with_db_path)
+    def test_session_delete_not_found(self, temp_db_path):
+        self.manager.initialize(temp_db_path)
 
         result = self.manager.session_delete("nonexistent")
         assert result is False
 
-    def test_session_delete_ignores_file_error(self, args_with_db_path):
-        self.manager.init(args_with_db_path)
+    def test_session_delete_ignores_file_error(self, temp_db_path):
+        self.manager.initialize(temp_db_path)
         self.manager.session_create({
             "session_id": "test-delete-error",
             "file_path": "/nonexistent/path/does/not/exist.json",
@@ -97,8 +97,8 @@ class TestDatabaseManagerSessions:
         assert result is True
         assert self.manager.session_get("test-delete-error") is None
 
-    def test_json_fields_loaded_correctly(self, args_with_db_path):
-        self.manager.init(args_with_db_path)
+    def test_json_fields_loaded_correctly(self, temp_db_path):
+        self.manager.initialize(temp_db_path)
 
         self.manager.session_create({
             "session_id": "json-test",
@@ -112,9 +112,9 @@ class TestDatabaseManagerSessions:
         assert session["tags"] == ["tag1", "tag2", "tag3"]
         assert session["tools_used"] == ["tool1", "tool2"]
 
-    def test_session_create_idempotent(self, args_with_db_path):
+    def test_session_create_idempotent(self, temp_db_path):
         """P1.3: Creating same session_id twice returns existing record, no error."""
-        self.manager.init(args_with_db_path)
+        self.manager.initialize(temp_db_path)
 
         session_data = {
             "session_id": "idempotent-test",
@@ -130,9 +130,9 @@ class TestDatabaseManagerSessions:
         assert second is not None
         assert second["session_id"] == "idempotent-test"
 
-    def test_session_review_apply_atomic(self, args_with_db_path):
+    def test_session_review_apply_atomic(self, temp_db_path):
         """P1.2: session_review_apply atomically updates status+score and creates audit log."""
-        self.manager.init(args_with_db_path)
+        self.manager.initialize(temp_db_path)
 
         self.manager.session_create({
             "session_id": "review-atomic",
@@ -141,20 +141,20 @@ class TestDatabaseManagerSessions:
         })
 
         result = self.manager.session_review_apply(
-            "review-atomic", "approved", 90, "approve", "Approved by test"
+            "review-atomic", "approved", 5, "approve", "Approved by test"
         )
         assert result is not None
         assert result["status"] == "approved"
-        assert result["quality_manual_score"] == 90
+        assert result["quality_manual_score"] == 5
 
         logs = self.manager.audit_log_get("review-atomic")
         assert len(logs) == 1
         assert logs[0]["action"] == "approve"
         assert logs[0]["details"] == "Approved by test"
 
-    def test_get_all_clamps_negative_page_size(self, args_with_db_path):
+    def test_get_all_clamps_negative_page_size(self, temp_db_path):
         """负的 page_size 应被 clamp 到 1"""
-        self.manager.init(args_with_db_path)
+        self.manager.initialize(temp_db_path)
 
         # Should not raise with negative page_size
         result = self.manager.session_get_all(page_size=-5)

@@ -1,43 +1,50 @@
 # HarvestFlow — Notes for Coding Agents
 
-本文件面向在 HarvestFlow 仓库中工作的 AI Coding Agent。用户文档见 [README.md](README.md)，架构与规范文档见 [docs/](docs/)。
+Local-first AI agent trajectory curation, explainable scoring, human review, and SFT/DPO dataset export platform (`FastAPI` + `SQLite` + `React 19`). User guide: [README.md](README.md).
 
-## 1. Read First (必读指引)
+## Core Architecture & Invariants
 
-1. 阅读 [通用规范文档](docs/rules/index.md)（包含代码规范、API 规范、文档规范与 Docker 规范）与 [docs/project/](docs/project/)。
-2. HarvestFlow 核心是**本地化 Agent 会话数据采集与审核**：状态机严格保证 `raw → curated → approved/rejected` 状态闭环流转，所有人工修改必须写审计日志。
-3. 服务端插件系统（Collector / Curator / Reviewer / Service）具备 before/after 钩子机制，修改打分算法或数据格式需保证插件兼容性。
+- **Strict state machine**: `raw → curated → approved / rejected`. Only `approved` sessions are exportable. Every review decision (human or auto-approve) passes through `SessionManager.apply_review()` and records an `audit_logs` row.
+- **Explicit lifecycle (`AppContainer`)**: No module-level mutable singletons or import-time I/O. Configuration is validated by `pydantic-settings` (`backend/core/settings.py`) and wired into `AppContainer` (`backend/core/container.py`), stored on `app.state.container`, and injected into FastAPI routes via `backend/core/dependencies.py`.
+- **Single SQL layer**: All SQLite queries live in `backend/core/database_manager.py` (1-writer + 4–8-reader WAL pool + Keyset pagination). Never execute raw SQL outside it.
+- **Strict dependency direction**: `api → managers → core`; `plugins → core.protocols` / `core.settings`. Core, managers, and API routes must never import concrete plugins.
+- **Typed plugin protocols**: Plugins implement `register(registry, context)` and register typed `SessionCollector`, `SessionScorer`, `SessionSanitizer`, `ReviewExtension`, or `BaseSecretsClient` factories into `PluginRegistry` (`backend/core/protocols.py`). Plugin enable/disable state is persisted structurally via atomic YAML replacement (`plugins/plugins.yaml`).
+- **Score & status contract**: Quality scores use an integer `1–5` scale everywhere (backend, OpenAPI, frontend, OpenClaw submodule). Default `AUTO_APPROVE_THRESHOLD` is `5` (bounded `1..5`); `CuratorManager` enforces auto-approval bounds strictly.
+- **Hygiene**: Never commit `.env`, `data/`, SQLite DB files, machine-local paths, or package mirror URLs in lockfiles.
 
-## 2. Repository Rules & Constraints (核心契约与安全规则)
+## Documentation Map
 
-- **本地优先**：FastAPI + SQLite + 本地持久化文件，不引入对不可控外部云服务的硬依赖。
-- **依赖管理**：后端依赖统一通过 `uv` 管理（单一数据源 `backend/pyproject.toml`，锁文件 `backend/uv.lock`）。
-- **敏感信息隔离**：不要提交 `.env`、`data/`、SQLite 数据库文件或真实抓取的敏感会话数据。
-- **统一脚本**：使用 `scripts/start.sh`（支持 `local` 源码模式与 `dev` Docker Compose 模式）和 `scripts/stop.sh` 控制服务生命周期。
+- [docs/project/architecture_guide.md](docs/project/architecture_guide.md) — Layered architecture, `AppContainer` lifecycle, DB pool, and state invariants (read before changing backend structure).
+- [docs/project/plugin_development.md](docs/project/plugin_development.md) — Typed plugin protocols, `register(registry, context)`, and OpenClaw submodule integration (read before authoring or modifying plugins).
+- [docs/project/positioning.md](docs/project/positioning.md) — Product scope and non-goals.
+- [plugins/plugin-openclaw-to-harvestflow/AGENTS.md](plugins/plugin-openclaw-to-harvestflow/AGENTS.md) — OpenClaw client/tool submodule contract and tests.
 
-## 3. Essential Commands (核心研发命令)
+## Commands
 
 ```bash
-# 后端 (uv 管理)
+# Backend (uv; single source backend/pyproject.toml + backend/uv.lock)
 cd backend
-uv run pytest -v                       # 运行后端单元测试
-uv run ruff check .                    # 代码规范检查
+uv run --frozen ruff check . ../plugins
+uv run --frozen pytest -q
 
-# 前端 (React 19 + Ant Design 5)
+# Frontend (React 19 + Ant Design 5 + Vitest)
 cd ../frontend
-npm test                               # Vitest 单元测试
-npm run lint                           # ESLint 检查
-npm run build                          # 前端生产构建
+npm run lint
+npm test -- --run
+npm run build
 
-# 启动与运行
-cd ..
-./scripts/start.sh local full          # 本地源码启动全部服务
-./scripts/start.sh dev full            # Docker Compose 模式启动
+# OpenClaw extension submodule
+cd ../plugins/plugin-openclaw-to-harvestflow
+npm test
+
+# Full local stack
+cd ../..
+./scripts/start.sh local full   # Stop with ./scripts/stop.sh local
 ```
 
-## 4. Verification Checklist (提交前自检)
+## Pre-Commit Verification
 
-- [ ] 后端 uv run pytest 全量通过
-- [ ] 前端 npm run lint & npm run build 全绿
-- [ ] 修改涉及数据模型时，确认状态机跃迁与审计日志落盘无破坏
-- [ ] `git status` 确认未跟踪新增临时会话或数据文件
+- [ ] `cd backend && uv run --frozen ruff check . ../plugins && uv run --frozen pytest -q` passes (includes contract, architecture-boundary, and host-path guards).
+- [ ] `cd frontend && npm run lint && npm test -- --run && npm run build` passes.
+- [ ] `cd plugins/plugin-openclaw-to-harvestflow && npm test` passes when touching API contracts or the submodule.
+- [ ] `git status` confirms no untracked local `.env`, database, or temporary session files.

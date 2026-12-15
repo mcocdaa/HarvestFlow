@@ -1,22 +1,50 @@
 # @file backend/core/__init__.py
-# @brief 核心模块 - 基础设施层
-# @create 2026-03-22
+# @brief Core infrastructure exports (no import-time mutable singletons)
 
-from .hook_manager import HookManager, hook_manager
-from .setting_manager import SettingManager, setting_manager
-from .secrets_manager import SecretsManager, secrets_manager
-from .database_manager import DatabaseManager, database_manager
-from .plugin_manager import PluginManager, plugin_manager
+from .constants import (
+    DEFAULT_AUTO_APPROVE_THRESHOLD,
+    DEFAULT_HISTORY_LIMIT,
+    DEFAULT_PAGE_SIZE,
+    MAX_PAGE_SIZE,
+    MAX_SCORE,
+    MIN_SCORE,
+    ExportFormat,
+    SessionStatus,
+)
+from .database_manager import DatabaseManager
+from .plugin_manager import PluginManager
+from .protocols import (
+    PluginContext,
+    PluginRegistry,
+    ReviewExtension,
+    SessionCollector,
+    SessionSanitizer,
+    SessionScorer,
+)
+from .secrets_manager import BaseSecretsClient, LocalSecretsClient, SecretsManager
+from .settings import BACKEND_DIR, ROOT_DIR, Settings
 
 __all__ = [
-    "HookManager",
-    "SettingManager",
+    "BACKEND_DIR",
+    "ROOT_DIR",
+    "Settings",
+    "SessionStatus",
+    "ExportFormat",
+    "MIN_SCORE",
+    "MAX_SCORE",
+    "DEFAULT_AUTO_APPROVE_THRESHOLD",
+    "MAX_PAGE_SIZE",
+    "DEFAULT_PAGE_SIZE",
+    "DEFAULT_HISTORY_LIMIT",
+    "PluginContext",
+    "PluginRegistry",
+    "SessionCollector",
+    "SessionScorer",
+    "SessionSanitizer",
+    "ReviewExtension",
+    "PluginManager",
+    "BaseSecretsClient",
+    "LocalSecretsClient",
     "SecretsManager",
     "DatabaseManager",
-    "PluginManager",
-    "hook_manager",
-    "setting_manager",
-    "secrets_manager",
-    "database_manager",
-    "plugin_manager",
 ]

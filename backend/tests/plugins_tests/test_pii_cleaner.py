@@ -130,18 +130,17 @@ class TestMultiFormatParsers:
         assert records[0]["content"]["messages"][0]["content"] == "Q1"
         assert records[1]["content"]["messages"][0]["content"] == "Q2"
 
-    def test_import_from_text_preserves_top_level_content_and_scrubs_pii(self, args_with_db_path):
-        """回归测试：import_from_text 不再双层嵌套 content，且触发 collector_manager_parse_after 脱敏"""
-        import importlib
-        from core import database_manager
-        from core.hook_manager import hook_manager
-        from managers.collector_manager import collector_manager
-        from managers.session_manager import session_manager
-        import plugins.curators.pii_cleaner.hooks as pii_hooks
+    def test_import_from_text_preserves_top_level_content_and_scrubs_pii(self, db_manager, tmp_path):
+        """回归测试：import_from_text 不再双层嵌套 content，且触发 typed SessionSanitizer 脱敏"""
+        from core.protocols import PluginRegistry
+        from managers.collector_manager import CollectorManager
+        from managers.session_manager import SessionManager
+        from plugins.curators.pii_cleaner.backend import PIISanitizer
 
-        hook_manager.clear()
-        importlib.reload(pii_hooks)
-        database_manager.init(args_with_db_path)
+        registry = PluginRegistry()
+        registry.register_sanitizer("curators/pii_cleaner", PIISanitizer())
+        sessions = SessionManager(db=db_manager, data_dir=tmp_path, registry=registry)
+        collector = CollectorManager(sessions=sessions, registry=registry, data_dir=tmp_path)
 
         payload = (
             '{"session_id": "txt-import-1", "messages": ['
@@ -149,15 +148,12 @@ class TestMultiFormatParsers:
             '{"role": "assistant", "content": "Got it!"}'
             ']}'
         )
-        res = collector_manager.import_from_text(payload, filename="upload.json")
+        res = collector.import_from_text(payload, filename="upload.json")
         assert res["imported"] == 1
 
-        stored = session_manager.get_session("txt-import-1")
+        stored = sessions.get_session("txt-import-1")
         assert stored is not None
         assert "messages" in stored["content"]
         assert "content" not in stored["content"]
         assert "sk-[REDACTED_API_KEY]" in stored["content"]["messages"][0]["content"]
         assert "abcdef1234567890" not in stored["content"]["messages"][0]["content"]
-
-        database_manager.close()
-        hook_manager.clear()
