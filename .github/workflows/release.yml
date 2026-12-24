@@ -31,6 +31,10 @@ jobs:
           echo "Tag version: $EXPECTED | backend: $BACKEND_VER | frontend: $FRONTEND_VER"
           test "$BACKEND_VER" = "$EXPECTED"
           test "$FRONTEND_VER" = "$EXPECTED"
+      - name: Docs architecture & compose checks
+        run: |
+          python3 scripts/check_docs_architecture.py
+          docker compose config -q
       - name: Install uv
         uses: astral-sh/setup-uv@v10.4.0
         with:
@@ -57,10 +61,44 @@ jobs:
           npx vitest run
           npm run build
 
+  smoke:
+    name: Container Smoke Test
+    needs: [verify]
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - name: Validate compose config
+        run: docker compose config -q
+      - name: Build and start stack
+        run: docker compose up -d --build
+      - name: Smoke test
+        run: |
+          for i in $(seq 1 60); do
+            if curl -fsS http://localhost:3001/health >/dev/null 2>&1 \
+               && curl -fsS http://localhost:8001/ >/dev/null 2>&1; then
+              echo "services healthy"
+              break
+            fi
+            if [ "$i" = "60" ]; then
+              docker compose logs
+              exit 1
+            fi
+            sleep 2
+          done
+          curl -fsS http://localhost:3001/health
+          curl -fsS http://localhost:8001/api/v1/stats
+          docker compose ps
+      - name: Stop stack
+        if: always()
+        run: docker compose down -v --remove-orphans
+
   publish:
     name: Publish (GHCR multi-arch)
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [verify]
+    needs: [verify, smoke]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -115,8 +153,13 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          PRERELEASE_FLAG=""
+          if [[ "${GITHUB_REF_NAME}" == *-* ]]; then
+            PRERELEASE_FLAG="--prerelease"
+          fi
           gh release create "${GITHUB_REF_NAME}" \
             --verify-tag \
             --title "HarvestFlow ${GITHUB_REF_NAME}" \
             --generate-notes \
+            ${PRERELEASE_FLAG} \
             docker-compose.yml .env.example

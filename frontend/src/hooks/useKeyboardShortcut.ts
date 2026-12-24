@@ -8,6 +8,10 @@ export const useKeyboardShortcut = (
 ) => {
   const handleKeyDown = useCallback(
     (e: KeyboardEvent) => {
+      if (e.isComposing || e.keyCode === 229) {
+        return;
+      }
+
       if (isEditableTarget(e.target)) {
         return;
       }

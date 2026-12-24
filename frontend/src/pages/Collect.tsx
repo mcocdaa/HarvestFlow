@@ -26,7 +26,7 @@ import {
 } from '@ant-design/icons';
 import { collectorApi } from '../services';
 import { useAsyncData } from '../hooks';
-import { CopyText, EmptyState, PageHeader } from '../components';
+import { CopyText, EmptyState, HoverTooltip, PageHeader } from '../components';
 import { formatDateTime } from '../utils';
 import { useI18n } from '../i18n';
 import type { ImportAllResult, ScanResult, WatchRunResponse, WatchState } from '../types';
@@ -283,7 +283,15 @@ const Collect: React.FC = () => {
             title={t('监听目录', 'Watch Folders')}
             variant="borderless"
             extra={
-              <Button type="text" icon={<ReloadOutlined />} onClick={reload} loading={loading} />
+              <HoverTooltip content={t('刷新', 'Refresh')}>
+                <Button
+                  type="text"
+                  aria-label={t('刷新', 'Refresh')}
+                  icon={<ReloadOutlined />}
+                  onClick={reload}
+                  loading={loading}
+                />
+              </HoverTooltip>
             }
           >
             <Flex vertical gap={12}>
@@ -292,7 +300,10 @@ const Collect: React.FC = () => {
                   value={newFolder}
                   onChange={(e) => setNewFolder(e.target.value)}
                   placeholder={t('如 /data/openclaw/sessions', 'e.g. /data/openclaw/sessions')}
-                  onPressEnter={handleAddFolder}
+                  onPressEnter={(e) => {
+                    if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+                    handleAddFolder();
+                  }}
                   prefix={<FolderOpenOutlined />}
                 />
                 <Button type="primary" icon={<PlusOutlined />} onClick={handleAddFolder}>

@@ -2,7 +2,14 @@ import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { LanguageProvider, useI18n, STORAGE_KEY, translateDynamicText } from '../i18n';
+import {
+  DYNAMIC_EN_EXACT,
+  DYNAMIC_ZH_EXACT,
+  LanguageProvider,
+  useI18n,
+  STORAGE_KEY,
+  translateDynamicText,
+} from '../i18n';
 import MainLayout from '../layouts/MainLayout';
 import Review from '../pages/Review';
 
@@ -129,12 +136,12 @@ describe('i18n bilingual switching (zh <-> en)', () => {
     });
   });
 
-  it('translates dynamic Chinese session/plugin strings in en mode with 0 CJK leaks', () => {
-    expect(
-      translateDynamicText('生产集群 redis-sentinel 节点偶发 OOMKilled，排查 memory limit 并修复', 'en')
-    ).toBe('Production cluster redis-sentinel nodes hit intermittent OOMKilled; inspect memory limits and fix');
+  it('translates dynamic plugin/system labels bidirectionally and leaves user content & demo strings unpolluted', () => {
+    // Plugin labels, options, roles, task types, and DPO markers translate via single-source table
     expect(translateDynamicText('数据质量', 'en')).toBe('Data Quality');
+    expect(translateDynamicText('Data Quality', 'zh')).toBe('数据质量');
     expect(translateDynamicText('优秀', 'en')).toBe('Excellent');
+    expect(translateDynamicText('Excellent', 'zh')).toBe('优秀');
     expect(translateDynamicText('数据质量标记为「较差」时不允许直接通过', 'en')).toBe(
       'Cannot approve directly when Data Quality is marked as Poor'
     );
@@ -152,8 +159,17 @@ describe('i18n bilingual switching (zh <-> en)', () => {
     expect(translateDynamicText('HarvestFlow Team', 'en')).toBe('HarvestFlow Team');
     expect(translateDynamicText('sre_agent', 'en')).toBe('SRE Specialist');
     expect(translateDynamicText('incident_response', 'en')).toBe('Incident Response');
-    const fallback = translateDynamicText('这是一段未预置的动态中文内容测试', 'en');
-    expect(/[\u4e00-\u9fff]/.test(fallback)).toBe(false);
+    expect(translateDynamicText('[DPO 人工修正]: add guard', 'en')).toBe('[DPO Human Fix]: add guard');
+
+    // User-generated session content stays intact as data (never hardcoded or mangled)
+    const userText = '这是一段用户会话原文内容';
+    expect(translateDynamicText(userText, 'en')).toBe(userText);
+
+    // Demo transcripts and smoke-test tags must not exist in production i18n dictionaries
+    for (const forbidden of ['smoke-test', 'codex-smoke-reject', 'codex-smoke-approve', 'plugin-smoke', 'demo-reject', '运行 pytest -k login']) {
+      expect(DYNAMIC_EN_EXACT[forbidden]).toBeUndefined();
+      expect(DYNAMIC_ZH_EXACT[forbidden]).toBeUndefined();
+    }
   });
 
   it('translates dynamic English backend strings in zh mode', () => {

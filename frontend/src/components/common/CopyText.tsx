@@ -1,8 +1,9 @@
 import React from 'react';
 import { CopyOutlined } from '@ant-design/icons';
-import { Tooltip, Typography } from 'antd';
+import { Typography } from 'antd';
 import { copyToClipboard } from '../../utils';
 import { useI18n } from '../../i18n';
+import HoverTooltip from './HoverTooltip';
 
 interface CopyTextProps {
   text: string;
@@ -21,7 +22,7 @@ const CopyText: React.FC<CopyTextProps> = ({
 }) => {
   const { t } = useI18n();
   return (
-    <Tooltip title={tooltip ?? t('点击复制', 'Click to copy')}>
+    <HoverTooltip content={tooltip ?? t('点击复制', 'Click to copy')}>
       <Typography.Text
         className={`copy-text${mono ? ' flow-mono' : ''}${className ? ` ${className}` : ''}`}
         onClick={(e) => {
@@ -32,7 +33,7 @@ const CopyText: React.FC<CopyTextProps> = ({
         {display ?? text}
         <CopyOutlined className="copy-text-icon" />
       </Typography.Text>
-    </Tooltip>
+    </HoverTooltip>
   );
 };
 

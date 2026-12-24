@@ -6,6 +6,8 @@ version: "2.0"
 
 # Plugin Structure
 
+> Status: active | Authority: ai-derived
+
 ## Directory Layout
 
 ```text

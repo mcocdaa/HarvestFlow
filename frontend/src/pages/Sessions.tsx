@@ -1,10 +1,10 @@
 import React, { useRef, useState } from 'react';
-import { Button, Popconfirm, Segmented, Select, Space, Tag, Tooltip, Typography, message } from 'antd';
+import { Button, Popconfirm, Segmented, Select, Space, Tag, Typography, message } from 'antd';
 import { ReloadOutlined } from '@ant-design/icons';
 import { ProTable } from '@ant-design/pro-components';
 import type { ActionType, ProColumns } from '@ant-design/pro-components';
 import { curatorApi, sessionApi } from '../services';
-import { CopyText, PageHeader, ScoreTag, StatusTag } from '../components';
+import { CopyText, HoverTooltip, PageHeader, ScoreTag, StatusTag } from '../components';
 import { SessionDrawer, SessionEditModal } from '../components/sessions';
 import { getSortOptions, getStatusOptions } from '../constants/display';
 import { formatDateTime, truncateSessionId } from '../utils';
@@ -166,11 +166,11 @@ const Sessions: React.FC = () => {
               </Tag>
             ))}
             {tags.length > 1 && (
-              <Tooltip title={tags.slice(1).map((tag) => td(tag)).join(', ')}>
+              <HoverTooltip content={tags.slice(1).map((tag) => td(tag)).join(', ')}>
                 <Tag bordered={false} style={{ marginInlineEnd: 0, paddingInline: 5 }}>
                   +{tags.length - 1}
                 </Tag>
-              </Tooltip>
+              </HoverTooltip>
             )}
           </Space>
         );
@@ -288,9 +288,13 @@ const Sessions: React.FC = () => {
             onChange={setSort}
             style={{ width: 120 }}
           />,
-          <Tooltip key="reload" title={t('刷新', 'Refresh')}>
-            <Button icon={<ReloadOutlined />} onClick={() => actionRef.current?.reload()} />
-          </Tooltip>,
+          <HoverTooltip key="reload" content={t('刷新', 'Refresh')}>
+            <Button
+              aria-label={t('刷新', 'Refresh')}
+              icon={<ReloadOutlined />}
+              onClick={() => actionRef.current?.reload()}
+            />
+          </HoverTooltip>,
         ]}
         pagination={{
           defaultPageSize: 20,

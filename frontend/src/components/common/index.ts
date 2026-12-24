@@ -5,6 +5,7 @@ export { default as StatusTag } from './StatusTag';
 export { default as ScoreTag } from './ScoreTag';
 export { default as RoleAvatar } from './RoleAvatar';
 export { default as CopyText } from './CopyText';
+export { default as HoverTooltip } from './HoverTooltip';
 export { default as JsonView } from './JsonView';
 export { default as ToolCallList } from './ToolCallList';
 export { default as EmptyState } from './EmptyState';
