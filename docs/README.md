@@ -6,12 +6,12 @@ Single entry point for binding owner decisions and active architecture, product,
 
 Binding decisions approved by the owner. Never override silently; surface tradeoffs and obtain explicit approval before changing any row.
 
-| Domain | Binding Decision / Anchor | Scope | Canonical Doc |
-| :--- | :--- | :--- | :--- |
-| **Local-First Scope** | Local-first AI agent trajectory curation pipeline (`collect -> score -> review -> export`); no cloud multi-tenant SaaS, crowdsourcing platform, model training runtime, or hardcoded third-party SDKs in core. | Entire repository | [project/positioning.md](project/positioning.md#part-i-user-design) |
-| **State Machine & Audit Trail** | Strict status transitions (`raw -> curated -> approved / rejected`); only `approved` sessions are exportable; every approval or rejection flows through `SessionManager.apply_review()` and records an atomic `audit_logs` row. | Backend managers & API | [project/architecture_guide.md](project/architecture_guide.md#part-i-user-design) |
-| **Explicit DI & Single SQL Layer** | Zero module-level mutable singletons or import-time I/O (`AppContainer` + `pydantic-settings`); all SQLite queries live strictly inside `backend/core/database_manager.py` (WAL pool + Keyset pagination). | `backend/core/`, `backend/managers/` | [project/architecture_guide.md](project/architecture_guide.md#part-i-user-design) |
-| **Score Scale & Plugin Direction** | Integer `1–5` score scale everywhere (default `AUTO_APPROVE_THRESHOLD=5`); strict dependency direction `api -> managers -> core` and `plugins -> core.protocols` (core never imports concrete plugins). | Backend, frontend, OpenClaw submodule | [project/architecture_guide.md](project/architecture_guide.md#part-i-user-design) · [project/plugin_development.md](project/plugin_development.md) |
+| Domain | Binding Decision / Anchor | Scope | Date | Canonical Doc |
+| :--- | :--- | :--- | :--- | :--- |
+| **Local-First Scope** | Local-first AI agent trajectory curation pipeline (`collect -> score -> review -> export`); no cloud multi-tenant SaaS, crowdsourcing platform, model training runtime, or hardcoded third-party SDKs in core. | Entire repository | 2026-12-24 | [project/positioning.md](project/positioning.md#part-i-user-design) |
+| **State Machine & Audit Trail** | Strict status transitions (`raw -> curated -> approved / rejected`); only `approved` sessions are exportable; every approval or rejection flows through `SessionManager.apply_review()` and records an atomic `audit_logs` row. | Backend managers & API | 2026-12-24 | [project/architecture_guide.md](project/architecture_guide.md#part-i-user-design) |
+| **Explicit DI & Single SQL Layer** | Zero module-level mutable singletons or import-time I/O (`AppContainer` + `pydantic-settings`); all SQLite queries live strictly inside `backend/core/database_manager.py` (WAL pool + Keyset pagination). | `backend/core/`, `backend/managers/` | 2026-12-24 | [project/architecture_guide.md](project/architecture_guide.md#part-i-user-design) |
+| **Score Scale & Plugin Direction** | Integer `1–5` score scale everywhere (default `AUTO_APPROVE_THRESHOLD=5`); strict dependency direction `api -> managers -> core` and `plugins -> core.protocols` (core never imports concrete plugins). | Backend, frontend, OpenClaw submodule | 2026-12-24 | [project/architecture_guide.md](project/architecture_guide.md#part-i-user-design) · [project/plugin_development.md](project/plugin_development.md) |
 
 ## Active Docs Routing Table
 
