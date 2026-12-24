@@ -127,4 +127,17 @@ describe('useKeyboardShortcut', () => {
 
     expect(handler).toHaveBeenCalled();
   });
+
+  it('should ignore keyboard events during active CJK IME composition', () => {
+    const handler = vi.fn();
+    renderHook(() => useKeyboardShortcut('Enter', handler, true));
+    const target = createTargetDiv();
+
+    act(() => {
+      dispatchKeyDown(target, { key: 'Enter', metaKey: true, isComposing: true });
+      dispatchKeyDown(target, { key: 'Enter', metaKey: true, keyCode: 229 });
+    });
+
+    expect(handler).not.toHaveBeenCalled();
+  });
 });

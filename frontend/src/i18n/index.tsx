@@ -123,415 +123,190 @@ export const MESSAGES: Record<Locale, Record<string, string>> = {
   },
 };
 
-export const DYNAMIC_EN_EXACT: Record<string, string> = {
-  // Plugin names & authors
-  'collectors/openclaw:name': 'OpenClaw Collector',
-  'curators/openclaw:name': 'OpenClaw Curator',
-  openclaw: 'OpenClaw Collector',
-  pii_cleaner: 'PII Cleaner',
-  'Reviewer Example': 'Score Reviewer',
-  'Infisical Service': 'Infisical Secret Service',
-  'HarvestFlow Team': 'HarvestFlow Team',
-  HarvestFlow: 'HarvestFlow Team',
-  default: 'Default Human Reviewer',
-  // Agent roles (human-readable English labels)
-  code_refactor_agent: 'Code Refactoring Specialist',
-  devops_agent: 'SRE & DevOps Specialist',
-  db_architect: 'Database Architect',
-  security_agent: 'Security Auditor',
-  sre_agent: 'SRE Specialist',
-  backend_dev: 'Backend Developer',
-  frontend_dev: 'Frontend Developer',
-  req_analyst: 'Requirements Analyst',
-  tester: 'QA Engineer',
-  qa_ops: 'QA & Test Specialist',
-  security_auditor: 'Security Auditor',
-  arch_agent: 'System Architect',
-  dba_agent: 'Database Administrator',
-  qa_agent: 'QA Engineer',
-  data_eng: 'Data Engineer',
-  codex: 'Codex Agent',
-  'openclaw-tui': 'OpenClaw TUI Agent',
-  coding_assistant: 'Coding Assistant',
-  assistant: 'AI Assistant',
-  unknown: 'Uncategorized',
-  'OpenClaw · sre_agent': 'OpenClaw · SRE Specialist',
-  'Claude Code · backend_dev': 'Claude Code · Backend Developer',
-  'OpenClaw · arch_agent': 'OpenClaw · System Architect',
-  'OpenClaw · dba_agent': 'OpenClaw · Database Administrator',
-  'Claude Code · qa_agent': 'Claude Code · QA Engineer',
-  'OpenClaw · data_eng': 'OpenClaw · Data Engineer',
-  // Task types (human-readable English labels)
-  coding: 'Code Engineering',
-  memory_leak_fix: 'Memory Leak Remediation',
-  k8s_deployment_fix: 'K8s Deployment Fix',
-  sqlite_optimization: 'SQLite Concurrency Tuning',
-  security_audit: 'Security Vulnerability Audit',
-  bug_fix: 'Bug Fix',
-  bugfix: 'Bug Fix',
-  performance_tuning: 'Performance Tuning',
-  arch_design: 'Architecture Design',
-  debugging: 'Bug Triage & Debugging',
-  testing: 'Test Verification',
-  refactoring: 'Code Refactoring',
-  feature_dev: 'Feature Development',
-  feature: 'Feature Development',
-  code_generation: 'Code Generation',
-  conversation: 'General Conversation',
-  // Tags & audit details in English
-  security: 'Security',
-  sqli: 'SQL Injection',
-  sql: 'SQL',
-  python: 'Python',
-  asyncio: 'AsyncIO',
-  fastapi: 'FastAPI',
-  'memory-leak': 'Memory Leak',
-  k8s: 'K8s',
-  production: 'Production',
-  oom: 'OOM',
-  troubleshooting: 'Troubleshooting',
-  sqlite: 'SQLite',
-  wal: 'WAL',
-  concurrency: 'Concurrency',
-  database: 'Database',
-  'bug-fix': 'Bug Fix',
-  review: 'Code Review',
-  deployment: 'Deployment',
-  config: 'Configuration',
-  optimization: 'Optimization',
-  refactor: 'Refactoring',
-  documentation: 'Documentation',
-  'smoke-test': 'Smoke Test',
-  'codex-smoke-reject': 'Codex Smoke Test Rejected',
-  'codex-smoke-approve': 'Codex Smoke Test Approved',
-  'plugin-smoke': 'Plugin Smoke Test',
-  'plugin-ok': 'Plugin Validation Passed',
-  'demo-reject': 'Demo Review Rejected',
-  'OpenClaw · K8s 零停机滚动升级加固': 'OpenClaw · K8s Zero-Downtime Rolling Upgrade',
-  'Claude Code · SQL 注入参数化重构': 'Claude Code · SQLi Parameterized Query Refactor',
-  'OpenClaw · Redis 集群脑裂排查': 'OpenClaw · Redis Cluster Split-Brain Diagnosis',
-  'OpenClaw · PostgreSQL 死锁索引优化': 'OpenClaw · PostgreSQL Deadlock Index Tuning',
-  'Claude Code · gRPC 幂等退避重试策略': 'Claude Code · gRPC Idempotent Backoff Policy',
-  'OpenClaw · OpenTelemetry 跨线程上下文传播': 'OpenClaw · OpenTelemetry Context Propagation',
-  'Claude Code · E2E 偶发超时排查': 'Claude Code · Flaky E2E Timeout Triage',
-  'OpenClaw · Kafka 消费组频繁 Rebalance 调优': 'OpenClaw · Kafka Consumer Rebalance Tuning',
-  '示例审核插件 - 贡献扩展字段并在审批前校验（默认停用）':
-    'Sample reviewer plugin - adds custom review fields and pre-approval validation (disabled by default)',
-  '线上 payment-api 滚动发布出现 502 抖动（值班 SRE: [REDACTED_EMAIL] / [REDACTED_PHONE]）。请排查 k8s/deployment.yaml 并给出零停机修复方案。':
-    'Production payment-api hit 502 spikes during rolling deploy (On-call SRE: [REDACTED_EMAIL] / [REDACTED_PHONE]). Please inspect k8s/deployment.yaml and propose a zero-downtime fix.',
-  '我先使用 read_file 读取 k8s/deployment.yaml 检查探针与生命周期钩子，再通过 bash 查看 Pod 终止事件时间线。':
-    'I will inspect k8s/deployment.yaml with read_file to check probes and lifecycle hooks, then run bash to inspect the Pod termination timeline.',
-  '根因定位很清楚！请直接给出可落地的 deployment.yaml 零停机修复清单。':
-    'Root cause is clear! Please provide the actionable zero-downtime deployment.yaml checklist.',
-  '建议修改 k8s/deployment.yaml 配置：\n1. 将 readinessProbe.periodSeconds 改为 5 秒；\n2. 设置 terminationGracePeriodSeconds: 30；\n3. 重新执行 kubectl apply 即可。':
-    'Recommended k8s/deployment.yaml changes:\n1. Set readinessProbe.periodSeconds to 5s;\n2. Set terminationGracePeriodSeconds: 30;\n3. Re-run kubectl apply.',
-  '请审计 order_repo.py 中的动态 SQL 拼接并改为参数化查询。':
-    'Please audit dynamic SQL concatenation in order_repo.py and convert to parameterized queries.',
-  '已定位字符串格式化拼接风险，并替换为 SQLAlchemy 绑定参数查询。':
-    'Identified string-formatting SQL risk and replaced with SQLAlchemy bound parameters.',
-  '排查 Redis Cluster 主从切换期间锁丢失问题。':
-    'Investigate distributed lock loss during Redis Cluster failover.',
-  '建议使用 Redlock 或迁移至 etcd 强一致租约锁，并启用 min-replicas-to-write。':
-    'Recommend migrating to etcd lease locks or enabling min-replicas-to-write.',
-  // Example reviewer plugin fields, options, and validation messages
-  '数据质量': 'Data Quality',
-  '使用场景': 'Use Case',
-  '需要复查': 'Needs Follow-up',
-  '请输入该会话的使用场景': 'Enter the use case for this session',
-  '请输入使用场景': 'Enter use case',
-  '优秀': 'Excellent',
-  '良好': 'Good',
-  '一般': 'Fair',
-  '较差': 'Poor',
-  '会话消息不足 2 条，不允许通过': 'Session has fewer than 2 messages and cannot be approved',
-  '数据质量标记为「较差」时不允许直接通过': 'Cannot approve directly when Data Quality is marked as Poor',
-  // Curated & Demo session messages in harvestflow.db
-  '生产集群 redis-sentinel 节点偶发 OOMKilled，排查 memory limit 并修复':
-    'Production cluster redis-sentinel nodes hit intermittent OOMKilled; inspect memory limits and fix',
-  '已分析 Sentinel 与 Redis 实例日志，正在通过工具查询节点资源分配与历史内存消耗。':
-    'Analyzed Sentinel and Redis instance logs; querying node resource allocation and historical memory usage via tools.',
-  '确认 Sentinel 监控节点在全量同步时瞬时峰值达到 508MiB 突破 limit 限制。我已生成补丁将资源限制调整为 1GiB。':
-    'Confirmed Sentinel monitoring nodes spiked to 508MiB during full sync, exceeding the memory limit. Generated a patch raising the limit to 1GiB.',
-  '已将内存上限提升至 1Gi 并配置了 cgroup v2 memory.high 软限制告警阈值，观察 5 分钟后 3 个 Sentinel Pod 均处于 Healthy 状态。':
-    'Raised memory limit to 1Gi and configured cgroup v2 memory.high soft-limit alert threshold; all 3 Sentinel Pods remained Healthy after 5 minutes of observation.',
-  'FastAPI 批量抓取任务中 aiohttp.ClientSession 出现连接池泄漏，请重构':
-    'Connection pool leak in aiohttp.ClientSession during FastAPI batch crawling tasks; please refactor',
-  '排查发现每次请求循环都新建了 aiohttp.ClientSession() 而没有放入 async with 上下文，导致 underlying connector 未被关闭。建议在 FastAPI lifespan 中创建全局持久连接池并注入 request.state。':
-    'Investigation showed a new aiohttp.ClientSession() was instantiated per request loop outside an async with context, leaving the underlying connector unclosed. Recommend creating a global persistent connection pool in FastAPI lifespan and injecting it via request.state.',
-  '检查用户输入搜索接口是否存在 SQL 注入风险并给出修复方案':
-    'Audit the user search endpoint for SQL injection risks and provide a remediation plan',
-  '原代码使用 string concatenation 拼接 SQL 语句：\n\n这会导致严重的 SQL 注入攻击漏洞，建议改用参数化绑定。':
-    'The original code used string concatenation to build SQL queries:\n\nThis introduces a critical SQL injection vulnerability; recommend switching to parameterized bound queries.',
-  '为高并发 SQLite 提供读写分离与 WAL 索引优化方案':
-    'Provide a read/write separation and WAL index optimization plan for high-concurrency SQLite',
-  '推荐方案：1 个专属写连接（配备 RLock 排他锁）+ 4~8 个只读连接池。开启 WAL 模式、normal 同步、64MB 缓存，并针对高频 status 和 created_at 建立复合索引。':
-    'Recommended architecture: 1 dedicated write connection (with RLock exclusive lock) + a pool of 4-8 read-only connections. Enable WAL mode, NORMAL synchronous mode, 64MB cache, and create a composite index on high-frequency status and created_at columns.',
-  '用户反馈登录接口偶发 500，请排查并修复':
-    'Users reported intermittent 500 errors on the login endpoint; please investigate and fix',
-  '我先查看 src/auth/login.py 的错误日志': 'I will inspect the error logs for src/auth/login.py first',
-  "日志显示 'NoneType' object has no attribute 'id'": "Logs show 'NoneType' object has no attribute 'id'",
-  '定位到 user 查询可能返回 None，需要加空值校验': 'Identified that the user query can return None; null check is required',
-  '已修改 src/auth/login.py，增加 user is None 分支': 'Updated src/auth/login.py to handle the user is None branch',
-  '请补充回归测试': 'Please add regression tests',
-  '在 tests/test_login.py 新增空用户用例': 'Added null-user test case in tests/test_login.py',
-  '运行 pytest -k login': 'Running pytest -k login',
-  '还有其他调用点吗？': 'Are there any other call sites?',
-  'grep 到 src/api/session.py 也有同样问题，一并修复':
-    'Found the same issue in src/api/session.py via grep and fixed it as well',
-  '全部用例通过，共 12 passed': 'All test cases passed (12 passed)',
-  '总结：修复两处空指针并补充回归测试': 'Summary: Fixed two null-pointer dereferences and added regression tests',
-  '帮我分析登录偶发 500 的根因': 'Help me analyze the root cause of intermittent 500 errors on login',
-  '根因：查询用户可能为 None，已修复 src/auth/login.py 并补充回归测试':
-    'Root cause: user query may return None; fixed src/auth/login.py and added regression tests',
-  // OpenClaw session assistant replies
-  '现在让我更新 MEMORY.md 技能清单：': 'Now let me update the skill list in MEMORY.md:',
-  '收到指令！开始执行智能技能搜索...\n\n让我先提取核心关键词并搜索相关技能：':
-    'Received instructions! Starting intelligent skill search...\n\nLet me extract core keywords and search for relevant skills first:',
-  '很好！让我继续搜索更多相关技能：': 'Great! Let me continue searching for more related skills:',
-  '收到！开始安装3个核心技能...': 'Received! Starting installation of the 3 core skills...',
-  '遇到速率限制，让我继续安装其他技能：': 'Hit rate limit; let me continue installing the remaining skills:',
-  '第一个技能安装成功！让我继续安装其他技能：': 'First skill installed successfully! Continuing with the remaining skills:',
-  '让我查看已安装的技能和更新 TOOLS.md：': 'Let me check the installed skills and update TOOLS.md:',
-  '收到指令！开始整理记忆并缩减上下文...\n\n首先让我检查当前 memory 目录的状态：':
-    'Received instructions! Starting memory organization and context compaction...\n\nFirst let me inspect the current memory directory status:',
-  '现在我来精简这些文件。首先创建 archive 目录并精简 MEMORY.md：':
-    'Now I will compact these files. First, creating the archive directory and compacting MEMORY.md:',
-  '将原 MEMORY.md 归档：': 'Archiving the original MEMORY.md:',
-  '现在写入精简版 MEMORY.md：': 'Writing the compacted MEMORY.md:',
-  '现在归档并精简 LEARNINGS.md：': 'Archiving and compacting LEARNINGS.md:',
-  '检查精简效果：': 'Checking compaction results:',
-  '收到每日自我检查指令！\n\n让我先回顾今日工作并搜索相关记忆：':
-    'Received daily self-check instructions!\n\nLet me review today’s work and search related memory records first:',
-  '收到记忆整理任务！开始执行...\n\n## 步骤1：检索历史记忆':
-    'Received memory organization task! Executing...\n\n## Step 1: Retrieve historical memories',
-  '## 步骤2：检查并更新 LEARNINGS.md': '## Step 2: Check and update LEARNINGS.md',
-  'LEARNINGS.md 已有较新内容，无需大幅更新。让我检查 ERRORS.md：':
-    'LEARNINGS.md is already up to date. Let me check ERRORS.md:',
-  '## 步骤3：归档重要知识到 KnowFlow': '## Step 3: Archive key knowledge into KnowFlow',
-  '## 步骤4：精简 memory/MEMORY.md': '## Step 4: Compact memory/MEMORY.md',
-  '将当前 MEMORY.md 归档，然后创建精简版：': 'Archiving current MEMORY.md and creating the compacted version:',
-  '将旧版完整内容归档：': 'Archiving the full previous version:',
-  '检查最终精简效果：': 'Checking final compaction results:',
-  '现在让我更新MEMORY.md和TOOLS.md，记录本周技能搜索结果：':
-    'Now let me update MEMORY.md and TOOLS.md to record this week’s skill search results:',
-  // Export formats & DPO markers
-  openai_messages: 'OpenAI Messages',
-  openai: 'OpenAI Messages',
-  sharegpt: 'ShareGPT',
-  alpaca: 'Alpaca',
-  dpo: 'DPO',
-  '[DPO 人工修正]': '[DPO Human Fix]',
-};
+interface BilingualEntry {
+  key?: string;
+  zh: string;
+  en: string;
+  domain?: 'role' | 'task' | 'tag';
+}
 
-export const DYNAMIC_ZH_EXACT: Record<string, string> = {
-  // Plugin names & authors
-  'collectors/openclaw:name': 'OpenClaw 采集器',
-  'curators/openclaw:name': 'OpenClaw 清洗器',
-  openclaw: 'OpenClaw 采集器',
-  pii_cleaner: 'PII 隐私清洗器',
-  'Reviewer Example': '自动评分审核器',
-  'Infisical Service': 'Infisical 密钥服务',
-  'HarvestFlow Team': 'HarvestFlow 团队',
-  HarvestFlow: 'HarvestFlow 团队',
-  default: '默认人工审核器',
-  // Plugin descriptions from plugin.yaml
-  'OpenClaw Agent session collector - reads from local OpenClaw session files':
-    'OpenClaw 会话采集器 — 从本地 OpenClaw 会话目录自动读取轨迹',
-  'OpenClaw curator - AI-powered quality assessment':
-    'OpenClaw 智能清洗器 — 基于大模型的轨迹质量评分与高价值筛选',
-  'PII & Secret Redactor - automatically masks API keys, bearer tokens, phone numbers and emails':
-    'PII 与密钥脱敏清洗器 — 自动掩码 API 密钥、Bearer Token、手机号与邮箱',
-  'Infisical SDK integration for secrets management': 'Infisical 密钥管理服务集成',
-  'Default human reviewer - basic review interface': '默认人工审核器 — 标准会话审核工作台',
-  // Task types
-  k8s_deployment_fix: 'K8s 部署排障',
-  memory_leak_fix: '内存泄漏修复',
-  sqlite_optimization: 'SQLite 性能优化',
-  security_audit: '安全审计',
-  conversation: '通用对话',
-  coding: '代码开发',
-  debugging: '缺陷调试',
-  testing: '测试验证',
-  refactoring: '代码重构',
-  feature_dev: '功能研发',
-  bug_fix: '缺陷修复',
-  bugfix: '缺陷修复',
-  feature: '新特性',
-  performance_tuning: '性能优化',
-  arch_design: '架构设计',
-  code_generation: '代码生成',
+// Single source of truth for dynamic UI/system labels; reverse lookup maps are derived below.
+const DYNAMIC_BILINGUAL_TABLE: readonly BilingualEntry[] = [
+  // Plugin names, authors & manifest descriptions
+  { key: 'collectors/openclaw:name', zh: 'OpenClaw 采集器', en: 'OpenClaw Collector' },
+  { key: 'curators/openclaw:name', zh: 'OpenClaw 清洗器', en: 'OpenClaw Curator' },
+  { key: 'openclaw', zh: 'OpenClaw 采集器', en: 'OpenClaw Collector' },
+  { key: 'pii_cleaner', zh: 'PII 隐私清洗器', en: 'PII Cleaner' },
+  { key: 'Reviewer Example', zh: '自动评分审核器', en: 'Score Reviewer' },
+  { key: 'Infisical Service', zh: 'Infisical 密钥服务', en: 'Infisical Secret Service' },
+  { key: 'HarvestFlow Team', zh: 'HarvestFlow 团队', en: 'HarvestFlow Team' },
+  { key: 'HarvestFlow', zh: 'HarvestFlow 团队', en: 'HarvestFlow Team' },
+  { key: 'default', zh: '默认人工审核器', en: 'Default Human Reviewer' },
+  {
+    key: 'OpenClaw Agent session collector - reads from local OpenClaw session files',
+    zh: 'OpenClaw 会话采集器 — 从本地 OpenClaw 会话目录自动读取轨迹',
+    en: 'OpenClaw Agent session collector - reads from local OpenClaw session files',
+  },
+  {
+    key: 'OpenClaw curator - AI-powered quality assessment',
+    zh: 'OpenClaw 智能清洗器 — 基于大模型的轨迹质量评分与高价值筛选',
+    en: 'OpenClaw curator - AI-powered quality assessment',
+  },
+  {
+    key: 'PII & Secret Redactor - automatically masks API keys, bearer tokens, phone numbers and emails',
+    zh: 'PII 与密钥脱敏清洗器 — 自动掩码 API 密钥、Bearer Token、手机号与邮箱',
+    en: 'PII & Secret Redactor - automatically masks API keys, bearer tokens, phone numbers and emails',
+  },
+  {
+    key: 'Infisical SDK integration for secrets management',
+    zh: 'Infisical 密钥管理服务集成',
+    en: 'Infisical SDK integration for secrets management',
+  },
+  {
+    key: 'Default human reviewer - basic review interface',
+    zh: '默认人工审核器 — 标准会话审核工作台',
+    en: 'Default human reviewer - basic review interface',
+  },
+  {
+    zh: '示例审核插件 - 贡献扩展字段并在审批前校验（默认停用）',
+    en: 'Sample reviewer plugin - adds custom review fields and pre-approval validation (disabled by default)',
+  },
+  // Reviewer plugin extra fields, options & validation messages
+  { zh: '数据质量', en: 'Data Quality' },
+  { zh: '使用场景', en: 'Use Case' },
+  { zh: '需要复查', en: 'Needs Follow-up' },
+  { zh: '请输入该会话的使用场景', en: 'Enter the use case for this session' },
+  { zh: '请输入使用场景', en: 'Enter use case' },
+  { zh: '优秀', en: 'Excellent' },
+  { zh: '良好', en: 'Good' },
+  { zh: '一般', en: 'Fair' },
+  { zh: '较差', en: 'Poor' },
+  { zh: '会话消息不足 2 条，不允许通过', en: 'Session has fewer than 2 messages and cannot be approved' },
+  {
+    zh: '数据质量标记为「较差」时不允许直接通过',
+    en: 'Cannot approve directly when Data Quality is marked as Poor',
+  },
   // Agent roles
-  devops_agent: 'SRE 运维专家',
-  sre_agent: 'SRE 运维专家',
-  code_refactor_agent: '代码重构专家',
-  security_agent: '安全审计专家',
-  db_architect: '数据库架构师',
-  dba_agent: '数据库管理员',
-  arch_agent: '系统架构师',
-  qa_agent: '质量测试工程师',
-  data_eng: '数据工程师',
-  backend_dev: '后端研发',
-  frontend_dev: '前端研发',
-  req_analyst: '需求分析',
-  tester: '测试工程师',
-  qa_ops: '质量测试',
-  security_auditor: '安全审计员',
-  assistant: 'AI 助手',
-  unknown: '未分类',
-  'openclaw-tui': 'OpenClaw 终端助手',
-  codex: 'Codex 编程助手',
-  coding_assistant: '编程助手',
-  'OpenClaw · sre_agent': 'OpenClaw · SRE 运维专家',
-  'Claude Code · backend_dev': 'Claude Code · 后端研发',
-  'OpenClaw · arch_agent': 'OpenClaw · 系统架构师',
-  'OpenClaw · dba_agent': 'OpenClaw · 数据库专家',
-  'Claude Code · qa_agent': 'Claude Code · 质量测试',
-  'OpenClaw · data_eng': 'OpenClaw · 数据工程师',
-  // Session & Export Tags & Audit Log Details
-  security: '安全审计',
-  sqli: 'SQL 注入',
-  sql: 'SQL 查询',
-  python: 'Python',
-  asyncio: '异步并发',
-  fastapi: 'FastAPI',
-  'memory-leak': '内存泄漏',
-  k8s: 'K8s 容器',
-  production: '生产环境',
-  oom: '内存溢出',
-  troubleshooting: '故障排查',
-  sqlite: 'SQLite',
-  wal: 'WAL 日志',
-  concurrency: '并发控制',
-  database: '数据库',
-  'bug-fix': '缺陷修复',
-  review: '代码审查',
-  deployment: '部署运维',
-  config: '配置管理',
-  optimization: '性能优化',
-  refactor: '代码重构',
-  documentation: '文档规范',
-  'smoke-test': '冒烟测试',
-  'codex-smoke-reject': 'Codex 冒烟测试驳回',
-  'codex-smoke-approve': 'Codex 冒烟测试通过',
-  'plugin-smoke': '插件冒烟测试',
-  'plugin-ok': '插件校验通过',
-  'demo-reject': '演示测试驳回',
-  Test: '测试审核通过',
+  { key: 'devops_agent', zh: 'SRE 运维专家', en: 'SRE & DevOps Specialist', domain: 'role' },
+  { key: 'sre_agent', zh: 'SRE 运维专家', en: 'SRE Specialist', domain: 'role' },
+  { key: 'code_refactor_agent', zh: '代码重构专家', en: 'Code Refactoring Specialist', domain: 'role' },
+  { key: 'security_agent', zh: '安全审计专家', en: 'Security Auditor', domain: 'role' },
+  { key: 'db_architect', zh: '数据库架构师', en: 'Database Architect', domain: 'role' },
+  { key: 'dba_agent', zh: '数据库管理员', en: 'Database Administrator', domain: 'role' },
+  { key: 'arch_agent', zh: '系统架构师', en: 'System Architect', domain: 'role' },
+  { key: 'qa_agent', zh: '质量测试工程师', en: 'QA Engineer', domain: 'role' },
+  { key: 'data_eng', zh: '数据工程师', en: 'Data Engineer', domain: 'role' },
+  { key: 'backend_dev', zh: '后端研发', en: 'Backend Developer', domain: 'role' },
+  { key: 'frontend_dev', zh: '前端研发', en: 'Frontend Developer', domain: 'role' },
+  { key: 'req_analyst', zh: '需求分析', en: 'Requirements Analyst', domain: 'role' },
+  { key: 'tester', zh: '测试工程师', en: 'QA Engineer', domain: 'role' },
+  { key: 'qa_ops', zh: '质量测试', en: 'QA & Test Specialist', domain: 'role' },
+  { key: 'security_auditor', zh: '安全审计员', en: 'Security Auditor', domain: 'role' },
+  { key: 'assistant', zh: 'AI 助手', en: 'AI Assistant', domain: 'role' },
+  { key: 'unknown', zh: '未分类', en: 'Uncategorized', domain: 'role' },
+  { key: 'openclaw-tui', zh: 'OpenClaw 终端助手', en: 'OpenClaw TUI Agent', domain: 'role' },
+  { key: 'codex', zh: 'Codex 编程助手', en: 'Codex Agent', domain: 'role' },
+  { key: 'coding_assistant', zh: '编程助手', en: 'Coding Assistant', domain: 'role' },
+  // Task types
+  { key: 'k8s_deployment_fix', zh: 'K8s 部署排障', en: 'K8s Deployment Fix', domain: 'task' },
+  { key: 'memory_leak_fix', zh: '内存泄漏修复', en: 'Memory Leak Remediation', domain: 'task' },
+  { key: 'sqlite_optimization', zh: 'SQLite 性能优化', en: 'SQLite Concurrency Tuning', domain: 'task' },
+  { key: 'security_audit', zh: '安全审计', en: 'Security Vulnerability Audit', domain: 'task' },
+  { key: 'conversation', zh: '通用对话', en: 'General Conversation', domain: 'task' },
+  { key: 'coding', zh: '代码开发', en: 'Code Engineering', domain: 'task' },
+  { key: 'debugging', zh: '缺陷调试', en: 'Bug Triage & Debugging', domain: 'task' },
+  { key: 'testing', zh: '测试验证', en: 'Test Verification', domain: 'task' },
+  { key: 'refactoring', zh: '代码重构', en: 'Code Refactoring', domain: 'task' },
+  { key: 'feature_dev', zh: '功能研发', en: 'Feature Development', domain: 'task' },
+  { key: 'bug_fix', zh: '缺陷修复', en: 'Bug Fix', domain: 'task' },
+  { key: 'bugfix', zh: '缺陷修复', en: 'Bug Fix', domain: 'task' },
+  { key: 'feature', zh: '新特性', en: 'Feature Development', domain: 'task' },
+  { key: 'performance_tuning', zh: '性能优化', en: 'Performance Tuning', domain: 'task' },
+  { key: 'arch_design', zh: '架构设计', en: 'Architecture Design', domain: 'task' },
+  { key: 'code_generation', zh: '代码生成', en: 'Code Generation', domain: 'task' },
+  // Technical tags
+  { key: 'security', zh: '安全审计', en: 'Security', domain: 'tag' },
+  { key: 'sqli', zh: 'SQL 注入', en: 'SQL Injection', domain: 'tag' },
+  { key: 'sql', zh: 'SQL 查询', en: 'SQL', domain: 'tag' },
+  { key: 'python', zh: 'Python', en: 'Python', domain: 'tag' },
+  { key: 'asyncio', zh: '异步并发', en: 'AsyncIO', domain: 'tag' },
+  { key: 'fastapi', zh: 'FastAPI', en: 'FastAPI', domain: 'tag' },
+  { key: 'memory-leak', zh: '内存泄漏', en: 'Memory Leak', domain: 'tag' },
+  { key: 'k8s', zh: 'K8s 容器', en: 'K8s', domain: 'tag' },
+  { key: 'production', zh: '生产环境', en: 'Production', domain: 'tag' },
+  { key: 'oom', zh: '内存溢出', en: 'OOM', domain: 'tag' },
+  { key: 'troubleshooting', zh: '故障排查', en: 'Troubleshooting', domain: 'tag' },
+  { key: 'sqlite', zh: 'SQLite', en: 'SQLite', domain: 'tag' },
+  { key: 'wal', zh: 'WAL 日志', en: 'WAL', domain: 'tag' },
+  { key: 'concurrency', zh: '并发控制', en: 'Concurrency', domain: 'tag' },
+  { key: 'database', zh: '数据库', en: 'Database', domain: 'tag' },
+  { key: 'bug-fix', zh: '缺陷修复', en: 'Bug Fix', domain: 'tag' },
+  { key: 'review', zh: '代码审查', en: 'Code Review', domain: 'tag' },
+  { key: 'deployment', zh: '部署运维', en: 'Deployment', domain: 'tag' },
+  { key: 'config', zh: '配置管理', en: 'Configuration', domain: 'tag' },
+  { key: 'optimization', zh: '性能优化', en: 'Optimization', domain: 'tag' },
+  { key: 'refactor', zh: '代码重构', en: 'Refactoring', domain: 'tag' },
+  { key: 'documentation', zh: '文档规范', en: 'Documentation', domain: 'tag' },
   // Export formats & DPO markers
-  openai_messages: 'OpenAI 消息',
-  openai: 'OpenAI 消息',
-  sharegpt: 'ShareGPT',
-  alpaca: 'Alpaca',
-  dpo: 'DPO',
-  '[DPO Human Fix]': '[DPO 人工修正]',
+  { key: 'openai_messages', zh: 'OpenAI 消息', en: 'OpenAI Messages' },
+  { key: 'openai', zh: 'OpenAI 消息', en: 'OpenAI Messages' },
+  { key: 'sharegpt', zh: 'ShareGPT', en: 'ShareGPT' },
+  { key: 'alpaca', zh: 'Alpaca', en: 'Alpaca' },
+  { key: 'dpo', zh: 'DPO', en: 'DPO' },
+  { zh: '[DPO 人工修正]', en: '[DPO Human Fix]' },
   // Backend FastAPI error messages
-  'No sessions found with the given filters': '未找到符合筛选条件的会话',
-  'Session not found': '会话不存在',
-  'Failed to import session': '导入会话失败',
-  'Export file not found': '导出文件不存在',
-  'No files selected': '未选择任何文件',
-  'No valid export files found': '未找到有效的导出文件',
-  'curator disabled': '清洗器已禁用',
-  'collector disabled': '采集器已禁用',
-  'Folder path is required': '目录路径不能为空',
-  'Folder does not exist': '目录不存在',
-  'File not found': '文件不存在',
-  'Invalid status': '状态无效',
-  'Cannot disable the last active reviewer': '不能停用最后一个启用中的审核器',
-};
+  {
+    key: 'No sessions found with the given filters',
+    zh: '未找到符合筛选条件的会话',
+    en: 'No sessions found with the given filters',
+  },
+  { key: 'Session not found', zh: '会话不存在', en: 'Session not found' },
+  { key: 'Failed to import session', zh: '导入会话失败', en: 'Failed to import session' },
+  { key: 'Export file not found', zh: '导出文件不存在', en: 'Export file not found' },
+  { key: 'No files selected', zh: '未选择任何文件', en: 'No files selected' },
+  { key: 'No valid export files found', zh: '未找到有效的导出文件', en: 'No valid export files found' },
+  { key: 'curator disabled', zh: '清洗器已禁用', en: 'Curator disabled' },
+  { key: 'collector disabled', zh: '采集器已禁用', en: 'Collector disabled' },
+  { key: 'Folder path is required', zh: '目录路径不能为空', en: 'Folder path is required' },
+  { key: 'Folder does not exist', zh: '目录不存在', en: 'Folder does not exist' },
+  { key: 'File not found', zh: '文件不存在', en: 'File not found' },
+  { key: 'Invalid status', zh: '状态无效', en: 'Invalid status' },
+  {
+    key: 'Cannot disable the last active reviewer',
+    zh: '不能停用最后一个启用中的审核器',
+    en: 'Cannot disable the last active reviewer',
+  },
+];
 
 const CJK_CHAR_RE = /[\u3400-\u9fff\uf900-\ufaff]/;
 
-const DYNAMIC_EN_MAP: Record<string, string> = { ...DYNAMIC_EN_EXACT };
-const DYNAMIC_ZH_MAP: Record<string, string> = { ...DYNAMIC_ZH_EXACT };
+export const DYNAMIC_EN_EXACT: Record<string, string> = {};
+export const DYNAMIC_ZH_EXACT: Record<string, string> = {};
 
-for (const [k, v] of Object.entries(DYNAMIC_EN_EXACT)) {
-  if (CJK_CHAR_RE.test(k) && !DYNAMIC_ZH_MAP[v]) {
-    DYNAMIC_ZH_MAP[v] = k;
+for (const entry of DYNAMIC_BILINGUAL_TABLE) {
+  if (entry.key) {
+    DYNAMIC_EN_EXACT[entry.key] = entry.en;
+    DYNAMIC_ZH_EXACT[entry.key] = entry.zh;
   }
-  if (k.includes('\n') && v.includes('\n')) {
-    const kLines = k.split('\n');
-    const vLines = v.split('\n');
-    if (kLines.length === vLines.length) {
-      for (let idx = 0; idx < kLines.length; idx++) {
-        const kl = kLines[idx];
-        const vl = vLines[idx];
-        if (kl && vl) {
-          if (!DYNAMIC_EN_MAP[kl]) DYNAMIC_EN_MAP[kl] = vl;
-          if (CJK_CHAR_RE.test(kl) && !DYNAMIC_ZH_MAP[vl]) DYNAMIC_ZH_MAP[vl] = kl;
-        }
-      }
-    }
+  if (!DYNAMIC_EN_EXACT[entry.zh]) {
+    DYNAMIC_EN_EXACT[entry.zh] = entry.en;
+  }
+  if (!DYNAMIC_ZH_EXACT[entry.en]) {
+    DYNAMIC_ZH_EXACT[entry.en] = entry.zh;
   }
 }
 
-export const ROLE_CANONICAL_SLUGS = [
-  'devops_agent',
-  'sre_agent',
-  'code_refactor_agent',
-  'security_agent',
-  'db_architect',
-  'dba_agent',
-  'arch_agent',
-  'qa_agent',
-  'data_eng',
-  'backend_dev',
-  'frontend_dev',
-  'req_analyst',
-  'tester',
-  'qa_ops',
-  'security_auditor',
-  'assistant',
-  'unknown',
-  'openclaw-tui',
-  'codex',
-  'coding_assistant',
-];
+export const ROLE_CANONICAL_SLUGS = DYNAMIC_BILINGUAL_TABLE.filter(
+  (entry): entry is BilingualEntry & { key: string } => entry.domain === 'role' && Boolean(entry.key)
+).map((entry) => entry.key);
 
-export const TASK_CANONICAL_SLUGS = [
-  'k8s_deployment_fix',
-  'memory_leak_fix',
-  'sqlite_optimization',
-  'security_audit',
-  'conversation',
-  'coding',
-  'debugging',
-  'testing',
-  'refactoring',
-  'feature_dev',
-  'bug_fix',
-  'bugfix',
-  'feature',
-  'performance_tuning',
-  'arch_design',
-  'code_generation',
-];
+export const TASK_CANONICAL_SLUGS = DYNAMIC_BILINGUAL_TABLE.filter(
+  (entry): entry is BilingualEntry & { key: string } => entry.domain === 'task' && Boolean(entry.key)
+).map((entry) => entry.key);
 
-export const TAG_CANONICAL_SLUGS = [
-  'security',
-  'sqli',
-  'sql',
-  'python',
-  'asyncio',
-  'fastapi',
-  'memory-leak',
-  'k8s',
-  'production',
-  'oom',
-  'troubleshooting',
-  'sqlite',
-  'wal',
-  'concurrency',
-  'database',
-  'bug-fix',
-  'review',
-  'deployment',
-  'config',
-  'optimization',
-  'refactor',
-  'documentation',
-  'smoke-test',
-];
+export const TAG_CANONICAL_SLUGS = DYNAMIC_BILINGUAL_TABLE.filter(
+  (entry): entry is BilingualEntry & { key: string } => entry.domain === 'tag' && Boolean(entry.key)
+).map((entry) => entry.key);
 
 export const toCanonicalSlug = (
   val: string | undefined | null,
@@ -588,129 +363,6 @@ export const toCanonicalSlug = (
   return trimmed;
 };
 
-const ZH_PHRASE_REPLACEMENTS: Array<[string, string]> = [
-  ['[DPO 人工修正]', '[DPO Human Fix]'],
-  ['DPO 人工修正', 'DPO Human Fix'],
-  ['人工修正', 'Human Fix'],
-  ['增加 PodDisruptionBudget', 'Add PodDisruptionBudget'],
-  ['最小可用副本约束', 'minAvailable replica constraint'],
-  ['配置', 'configuration'],
-  ['补充', 'Add '],
-  ['告警规则', 'alert rule'],
-  ['所有虾做自我介绍', 'All agents, please introduce yourselves'],
-  ['大家好，我是**需求虾**', 'Hello everyone, I am the **Requirements Analyst Agent**'],
-  ['产品需求分析师', 'Product & Requirements Analyst'],
-  ['需求虾可执行摘要', 'Requirements Analyst Executive Summary'],
-  ['需求虾学习记忆库', 'Requirements Analyst Learning Memory'],
-  ['需求虾工具使用笔记', 'Requirements Analyst Tool Usage Notes'],
-  ['需求虾错误日志与问题追踪', 'Requirements Analyst Error Log & Issue Tracker'],
-  ['需求虾成功经验与最佳实践', 'Requirements Analyst Best Practices'],
-  ['需求虾可复用经验摘要', 'Requirements Analyst Reusable Lessons'],
-  ['需求虾核心经验', 'Requirements Analyst Core Lesson'],
-  ['需求虾', 'Requirements Agent'],
-  ['总管虾', 'Coordinator Agent'],
-  ['总负责人反馈', 'Lead Coordinator Feedback'],
-  ['执行每周技能搜索', 'Run weekly skill search'],
-  ['执行每日自我检查', 'Run daily self-check'],
-  ['每周技能搜索总结', 'Weekly Skill Search Summary'],
-  ['每周技能搜索完成', 'Weekly Skill Search Complete'],
-  ['技能搜索结果汇总', 'Skill Search Results Summary'],
-  ['自动进化指令', 'Auto-Evolution Directive'],
-  ['自动进化完成通知', 'Auto-Evolution Completion Notice'],
-  ['自动进化系统初始化', 'Auto-Evolution System Initialization'],
-  ['自动进化系统启动', 'Auto-Evolution System Started'],
-  ['记忆整理完成汇报', 'Memory Compaction Report'],
-  ['记忆整理完成', 'Memory Compaction Complete'],
-  ['记忆整理任务', 'Memory Compaction Task'],
-  ['整理记忆 / 缩减上下文 - 立即执行', 'Compact Memory / Reduce Context - Execute Immediately'],
-  ['核心能力', 'Core Capabilities'],
-  ['近期完成任务', 'Recently Completed Tasks'],
-  ['参与过的任务', 'Completed Tasks'],
-  ['关键决策', 'Key Decisions'],
-  ['已安装技能效果评估', 'Installed Skills Evaluation'],
-  ['已安装技能', 'Installed Skills'],
-  ['待安装技能', 'Pending Skills'],
-  ['技能状态', 'Skill Status'],
-  ['核心经验', 'Core Lessons'],
-  ['学习经验', 'Lessons Learned'],
-  ['学习记录列表', 'Learning Records'],
-  ['错误记录列表', 'Error Records'],
-  ['暂无错误记录', 'No errors recorded'],
-  ['功能规格说明书编写', 'Feature specification authoring'],
-  ['功能规格说明书', 'Feature Specification'],
-  ['产品需求文档', 'Product Requirements Document'],
-  ['需求分析核心技能', 'Core requirements analysis skill'],
-  ['需求分析', 'Requirements Analysis'],
-  ['功能规划', 'Feature Planning'],
-  ['原型设计', 'Prototyping'],
-  ['验收标准', 'Acceptance Criteria'],
-  ['需求确认', 'Requirements Alignment'],
-  ['文档同步', 'Documentation Sync'],
-  ['变更管理', 'Change Management'],
-  ['架构设计', 'Architecture Design'],
-  ['技术规格', 'Technical Specification'],
-  ['向后兼容', 'Backward Compatibility'],
-  ['最佳实践', 'Best Practices'],
-  ['最后更新', 'Last Updated'],
-  ['已安装', 'Installed'],
-  ['待重试', 'Pending Retry'],
-  ['速率限制', 'Rate Limited'],
-  ['等待限流解除', 'Waiting for rate limit reset'],
-  ['限流中', 'Rate limited'],
-  ['未使用', 'Unused'],
-  ['优秀', 'Excellent'],
-  ['良好', 'Good'],
-  ['一般', 'Fair'],
-  ['较差', 'Poor'],
-  ['待办事项', 'Todo Items'],
-  ['待办', 'Todo'],
-  ['状态', 'Status'],
-  ['备注', 'Notes'],
-  ['用途', 'Purpose'],
-  ['技能名', 'Skill'],
-  ['技能', 'Skill'],
-  ['优先级', 'Priority'],
-  ['核心', 'Core'],
-  ['辅助', 'Auxiliary'],
-  ['扩展', 'Extended'],
-  ['用户', 'User '],
-  ['收到', 'Acknowledged'],
-  ['完成', 'Completed'],
-];
-
-const sanitizeChineseForEnglish = (input: string): string => {
-  let out = input;
-  for (const [zh, en] of ZH_PHRASE_REPLACEMENTS) {
-    if (out.includes(zh)) {
-      out = out.split(zh).join(en);
-    }
-  }
-  out = out
-    .replace(/，/g, ', ')
-    .replace(/。/g, '. ')
-    .replace(/：/g, ': ')
-    .replace(/；/g, '; ')
-    .replace(/！/g, '! ')
-    .replace(/？/g, '? ')
-    .replace(/（/g, ' (')
-    .replace(/）/g, ') ')
-    .replace(/「/g, '"')
-    .replace(/」/g, '"')
-    .replace(/『/g, '"')
-    .replace(/』/g, '"')
-    .replace(/【/g, '[')
-    .replace(/】/g, ']')
-    .replace(/、/g, ', ')
-    .replace(/[“”]/g, '"')
-    .replace(/[‘’]/g, "'");
-
-  if (CJK_CHAR_RE.test(out)) {
-    out = out.replace(/[\u3400-\u9fff\uf900-\ufaff]+/g, ' ').replace(/[\u3000-\u303f\uff00-\uffef]+/g, ' ');
-    out = out.replace(/[ \t]{2,}/g, ' ').trim();
-  }
-  return out || 'Translated session content';
-};
-
 const ACRONYM_MAP: Record<string, string> = {
   sre: 'SRE',
   k8s: 'K8s',
@@ -739,11 +391,11 @@ export const translateDynamicText = (rawText: string | undefined | null, locale:
     return locale === 'zh' ? 'OpenClaw 助手' : 'OpenClaw Agent';
   }
   if (locale === 'en') {
-    if (DYNAMIC_EN_MAP[text]) {
-      return DYNAMIC_EN_MAP[text];
+    if (DYNAMIC_EN_EXACT[text]) {
+      return DYNAMIC_EN_EXACT[text];
     }
-    if (DYNAMIC_EN_MAP[trimmed]) {
-      return DYNAMIC_EN_MAP[trimmed];
+    if (DYNAMIC_EN_EXACT[trimmed]) {
+      return DYNAMIC_EN_EXACT[trimmed];
     }
     if (text.includes('\n')) {
       return text
@@ -759,17 +411,14 @@ export const translateDynamicText = (rawText: string | undefined | null, locale:
     if (/^[a-z0-9]+(_[a-z0-9]+)+$/.test(trimmed)) {
       return formatSnakeCaseToTitle(trimmed);
     }
-    if (CJK_CHAR_RE.test(text)) {
-      return sanitizeChineseForEnglish(text);
-    }
     return text;
   }
   if (locale === 'zh') {
-    if (DYNAMIC_ZH_MAP[text]) {
-      return DYNAMIC_ZH_MAP[text];
+    if (DYNAMIC_ZH_EXACT[text]) {
+      return DYNAMIC_ZH_EXACT[text];
     }
-    if (DYNAMIC_ZH_MAP[trimmed]) {
-      return DYNAMIC_ZH_MAP[trimmed];
+    if (DYNAMIC_ZH_EXACT[trimmed]) {
+      return DYNAMIC_ZH_EXACT[trimmed];
     }
     if (text.includes('\n')) {
       return text

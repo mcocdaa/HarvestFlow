@@ -3,6 +3,7 @@ import { Button } from 'antd';
 import { CopyOutlined } from '@ant-design/icons';
 import { copyToClipboard } from '../../utils';
 import { useI18n } from '../../i18n';
+import HoverTooltip from './HoverTooltip';
 
 interface JsonViewProps {
   value: unknown;
@@ -25,16 +26,19 @@ const JsonView: React.FC<JsonViewProps> = ({ value, maxHeight = 320, className }
       <pre className="json-view-pre flow-mono" style={{ maxHeight, paddingRight: 28 }}>
         {displayText}
       </pre>
-      <Button
-        className="json-view-copy"
-        type="text"
-        size="small"
-        icon={<CopyOutlined />}
-        onClick={(e) => {
-          e.stopPropagation();
-          copyToClipboard(displayText, t('已复制 JSON', 'Copied JSON'));
-        }}
-      />
+      <HoverTooltip content={t('复制 JSON', 'Copy JSON')} className="json-view-copy-wrap">
+        <Button
+          className="json-view-copy"
+          type="text"
+          size="small"
+          aria-label={t('复制 JSON', 'Copy JSON')}
+          icon={<CopyOutlined />}
+          onClick={(e) => {
+            e.stopPropagation();
+            copyToClipboard(displayText, t('已复制 JSON', 'Copied JSON'));
+          }}
+        />
+      </HoverTooltip>
     </div>
   );
 };

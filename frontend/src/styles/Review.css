@@ -74,6 +74,16 @@
   background: #2563eb;
 }
 
+.queue-item-id-wrap {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.review-progress {
+  font-variant-numeric: tabular-nums;
+}
+
 /* 中间栏：对话流与工具日志 (55%) */
 .review-col-content {
   flex: 1 1 54%;

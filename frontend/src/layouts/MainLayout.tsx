@@ -1,12 +1,9 @@
 import React from 'react';
 import { ProLayout } from '@ant-design/pro-components';
-import { Badge, Tooltip } from 'antd';
 import { GithubOutlined, GlobalOutlined } from '@ant-design/icons';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { APP_NAME, GITHUB_URL, MENU_ITEMS } from '../constants/menu';
-import { statsApi } from '../services';
-import { useAsyncData } from '../hooks';
-import { Logo } from '../components';
+import { HoverTooltip, Logo } from '../components';
 import { useI18n } from '../i18n';
 
 const MENU_EN_LABELS: Record<string, string> = {
@@ -78,8 +75,6 @@ const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
   const navigate = useNavigate();
   const location = useLocation();
   const { locale, t } = useI18n();
-  const { data: stats } = useAsyncData(() => statsApi.get());
-  const pendingCount = stats?.curated_sessions ?? 0;
 
   const menuRoutes = MENU_ITEMS.map((item) => ({
     path: item.path,
@@ -107,26 +102,20 @@ const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
           onClick={() => item.path && navigate(item.path)}
         >
           <span className="menu-item-dom">{dom}</span>
-          {item.path === '/review' && pendingCount > 0 && (
-            <Badge
-              count={pendingCount}
-              size="small"
-              style={{ boxShadow: 'none', marginLeft: 8 }}
-            />
-          )}
         </div>
       )}
       actionsRender={() => [
-        <Tooltip key="github" title={t('GitHub 仓库', 'GitHub Repository')}>
+        <HoverTooltip key="github" content={t('GitHub 仓库', 'GitHub Repository')}>
           <a
             className="header-action"
             href={GITHUB_URL}
             target="_blank"
             rel="noreferrer"
+            aria-label={t('GitHub 仓库', 'GitHub Repository')}
           >
             <GithubOutlined />
           </a>
-        </Tooltip>,
+        </HoverTooltip>,
       ]}
       token={{
         sider: {

@@ -25,12 +25,44 @@ jobs:
       - name: Verify version matches git tag
         if: startsWith(github.ref, 'refs/tags/v')
         run: |
-          EXPECTED="${GITHUB_REF_NAME#v}"
-          BACKEND_VER=$(python3 -c 'import tomllib; print(tomllib.load(open("backend/pyproject.toml", "rb"))["project"]["version"])')
-          FRONTEND_VER=$(node -p 'require("./frontend/package.json").version')
-          echo "Tag version: $EXPECTED | backend: $BACKEND_VER | frontend: $FRONTEND_VER"
-          test "$BACKEND_VER" = "$EXPECTED"
-          test "$FRONTEND_VER" = "$EXPECTED"
+          python3 - "${GITHUB_REF_NAME}" <<'PY'
+          import json, re, sys, tomllib
+
+          tag = sys.argv[1]
+          if not re.fullmatch(r"v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?", tag):
+              sys.exit(f"Invalid release tag: {tag}")
+
+          def norm_pep440(v: str) -> str:
+              m = re.fullmatch(
+                  r"(?P<base>\d+(?:\.\d+)*)(?:[-._]?(?P<pre>a|alpha|b|beta|rc|c|pre|preview|dev|post)[-._]?(?P<num>\d+)?)?",
+                  v.strip().lower(),
+              )
+              if not m or not m.group("pre"):
+                  return v.strip().lower()
+              aliases = {"alpha": "a", "beta": "b", "c": "rc", "pre": "rc", "preview": "rc"}
+              pre = aliases.get(m.group("pre"), m.group("pre"))
+              sep = "." if pre in {"dev", "post"} else ""
+              return f"{m.group('base')}{sep}{pre}{int(m.group('num') or 0)}"
+
+          expected = tag.removeprefix("v")
+          expected_base = expected.split("-", 1)[0]
+          backend_ver = tomllib.load(open("backend/pyproject.toml", "rb"))["project"]["version"]
+          frontend_ver = json.load(open("frontend/package.json", encoding="utf-8"))["version"]
+          print(f"Tag version: {expected} | backend: {backend_ver} | frontend: {frontend_ver}")
+
+          backend_ok = (
+              backend_ver == expected
+              or norm_pep440(backend_ver) == norm_pep440(expected)
+              or ("-" in expected and backend_ver == expected_base)
+          )
+          frontend_ok = frontend_ver == expected or ("-" in expected and frontend_ver == expected_base)
+          if not (backend_ok and frontend_ok):
+              sys.exit(f"Version mismatch for tag {tag}: backend={backend_ver}, frontend={frontend_ver}")
+          PY
+      - name: Docs architecture & compose checks
+        run: |
+          python3 scripts/check_docs_architecture.py
+          docker compose config -q
       - name: Install uv
         uses: astral-sh/setup-uv@v10.4.0
         with:
@@ -57,10 +89,44 @@ jobs:
           npx vitest run
           npm run build
 
+  smoke:
+    name: Container Smoke Test
+    needs: [verify]
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - name: Validate compose config
+        run: docker compose config -q
+      - name: Build and start stack
+        run: docker compose up -d --build
+      - name: Smoke test
+        run: |
+          for i in $(seq 1 60); do
+            if curl -fsS http://localhost:3001/health >/dev/null 2>&1 \
+               && curl -fsS http://localhost:8001/ >/dev/null 2>&1; then
+              echo "services healthy"
+              break
+            fi
+            if [ "$i" = "60" ]; then
+              docker compose logs
+              exit 1
+            fi
+            sleep 2
+          done
+          curl -fsS http://localhost:3001/health
+          curl -fsS http://localhost:8001/api/v1/stats
+          docker compose ps
+      - name: Stop stack
+        if: always()
+        run: docker compose down -v --remove-orphans
+
   publish:
     name: Publish (GHCR multi-arch)
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [verify]
+    needs: [verify, smoke]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -115,8 +181,13 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          PRERELEASE_FLAG=""
+          if [[ "${GITHUB_REF_NAME}" == *-* ]]; then
+            PRERELEASE_FLAG="--prerelease"
+          fi
           gh release create "${GITHUB_REF_NAME}" \
             --verify-tag \
             --title "HarvestFlow ${GITHUB_REF_NAME}" \
             --generate-notes \
+            ${PRERELEASE_FLAG} \
             docker-compose.yml .env.example

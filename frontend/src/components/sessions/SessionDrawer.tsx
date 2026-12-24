@@ -116,7 +116,7 @@ const SessionDrawer: React.FC<SessionDrawerProps> = ({ open, onClose, session, c
           <div>
             <Flex justify="space-between" align="center" style={{ marginBottom: 12 }}>
               <Typography.Text strong>
-                {locale === 'zh' ? `对话内容（${messages.length} 条）` : `Dialogue (${messages.length})`}
+                {t('对话内容', 'Dialogue')}
               </Typography.Text>
               {messages.length > PREVIEW_COUNT && (
                 <Button

@@ -2,6 +2,7 @@ import React from 'react';
 import { RobotOutlined, SettingOutlined, UserOutlined } from '@ant-design/icons';
 import { getRoleLabel } from '../../constants/display';
 import { useI18n } from '../../i18n';
+import HoverTooltip from './HoverTooltip';
 
 interface RoleAvatarProps {
   role: string;
@@ -22,20 +23,23 @@ const RoleAvatar: React.FC<RoleAvatarProps> = ({ role, size = 32, className }) =
     color: '#64748B',
     background: 'rgba(100,116,139,0.12)',
   };
+  const label = getRoleLabel(role, locale);
   return (
-    <span
-      className={`role-avatar${className ? ` ${className}` : ''}`}
-      title={getRoleLabel(role, locale)}
-      style={{
-        width: size,
-        height: size,
-        color: preset.color,
-        background: preset.background,
-        fontSize: Math.round(size * 0.5),
-      }}
-    >
-      {preset.icon}
-    </span>
+    <HoverTooltip content={label}>
+      <span
+        className={`role-avatar${className ? ` ${className}` : ''}`}
+        aria-label={label}
+        style={{
+          width: size,
+          height: size,
+          color: preset.color,
+          background: preset.background,
+          fontSize: Math.round(size * 0.5),
+        }}
+      >
+        {preset.icon}
+      </span>
+    </HoverTooltip>
   );
 };
 

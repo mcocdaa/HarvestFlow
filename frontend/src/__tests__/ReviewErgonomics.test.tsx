@@ -64,7 +64,8 @@ describe('Review Ergonomics & Three-Column Workspace', () => {
       expect(container.querySelector('.review-col-queue')).toBeInTheDocument();
       expect(container.querySelector('.review-col-content')).toBeInTheDocument();
       expect(container.querySelector('.review-col-decision')).toBeInTheDocument();
-      expect(screen.getByText(/待审队列 \(3\)/)).toBeInTheDocument();
+      expect(screen.getByText('待审队列')).toBeInTheDocument();
+      expect(container.querySelector('.review-progress .status-tag')).not.toBeInTheDocument();
       expect(screen.getByText('评审决策')).toBeInTheDocument();
       expect(container.querySelectorAll('kbd.shortcut-badge').length).toBeGreaterThanOrEqual(6);
       expect(container.querySelectorAll('.shortcut-desc').length).toBeGreaterThanOrEqual(6);

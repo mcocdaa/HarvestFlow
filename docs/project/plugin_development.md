@@ -6,6 +6,8 @@ version: "2.0"
 
 # Plugin Development Guide
 
+> Status: active | Authority: ai-derived
+
 HarvestFlow plugins register typed implementations against `PluginRegistry` (`backend/core/protocols.py`) instead of monkey-patching manager methods.
 
 ## 1. Entrypoint Contract

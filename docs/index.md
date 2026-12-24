@@ -6,6 +6,9 @@ version: "3.0"
 
 # HarvestFlow Documentation
 
+> Status: active | Authority: ai-derived
+
+- [Decision & Doc Ledger](README.md) — Binding owner anchors and active documentation routing table.
 - [README](../README.md) / [简体中文](../README_CN.md) — Product overview, Quick Start, REST API examples, and configuration reference.
 - [AGENTS.md](../AGENTS.md) — Always-loaded engineering invariants and verification commands for coding agents.
 - [Project Docs](project/index.md):

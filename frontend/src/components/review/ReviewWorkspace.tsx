@@ -16,7 +16,6 @@ import {
   Tag,
   Typography,
   message,
-  Tooltip,
 } from 'antd';
 import {
   CheckOutlined,
@@ -34,7 +33,7 @@ import {
 } from '@ant-design/icons';
 import { reviewerApi, sessionApi } from '../../services';
 import { useAsyncData, useKeyboardShortcut } from '../../hooks';
-import { CopyText, EmptyState, JsonView, MessageBubble, ScoreTag, StatusTag } from '../common';
+import { CopyText, EmptyState, HoverTooltip, JsonView, MessageBubble, ScoreTag } from '../common';
 import DiffViewer from './DiffViewer';
 import { getScoreColor, getScoreLabel, getScoreLabels, truncateSessionId } from '../../utils';
 import { useI18n } from '../../i18n';
@@ -363,6 +362,10 @@ const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({ onCurrentChange }) =>
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.isComposing || e.keyCode === 229) {
+        return;
+      }
+
       const target = e.target as HTMLElement | null;
       const isInput =
         target?.tagName === 'INPUT' ||
@@ -578,11 +581,17 @@ const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({ onCurrentChange }) =>
         <Card variant="borderless" className="queue-card">
           <Flex justify="space-between" align="center" style={{ marginBottom: 8 }}>
             <Typography.Text strong>
-              {t('待审队列', 'Queue')} ({queue.length})
+              {t('待审队列', 'Queue')}
             </Typography.Text>
-            <Tooltip title={t('刷新待审列表', 'Refresh Queue')}>
-              <Button size="small" type="text" onClick={reload} icon={<RightOutlined />} />
-            </Tooltip>
+            <HoverTooltip content={t('刷新待审列表', 'Refresh Queue')}>
+              <Button
+                size="small"
+                type="text"
+                aria-label={t('刷新待审列表', 'Refresh Queue')}
+                onClick={reload}
+                icon={<RightOutlined />}
+              />
+            </HoverTooltip>
           </Flex>
 
           <Input
@@ -612,22 +621,23 @@ const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({ onCurrentChange }) =>
                   >
                     {isActive && <span className="queue-item-cursor" />}
                     <Flex justify="space-between" align="center" gap={6} style={{ marginLeft: isActive ? 8 : 0 }}>
-                      <Typography.Text
-                        strong={isActive}
-                        title={item.session_id}
-                        style={{
-                          fontFamily: 'ui-monospace, monospace',
-                          fontSize: 11,
-                          color: isActive ? '#2563eb' : '#1e293b',
-                          whiteSpace: 'nowrap',
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis',
-                          minWidth: 0,
-                          flex: 1,
-                        }}
-                      >
-                        {truncateSessionId(item.session_id)}
-                      </Typography.Text>
+                      <HoverTooltip content={item.session_id} className="queue-item-id-wrap">
+                        <Typography.Text
+                          strong={isActive}
+                          style={{
+                            fontFamily: 'ui-monospace, monospace',
+                            fontSize: 11,
+                            color: isActive ? '#2563eb' : '#1e293b',
+                            whiteSpace: 'nowrap',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                            minWidth: 0,
+                            display: 'block',
+                          }}
+                        >
+                          {truncateSessionId(item.session_id)}
+                        </Typography.Text>
+                      </HoverTooltip>
                       {item.quality_auto_score !== null && item.quality_auto_score !== undefined && (
                         <ScoreTag score={item.quality_auto_score} />
                       )}
@@ -646,7 +656,11 @@ const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({ onCurrentChange }) =>
                       >
                         {td(item.agent_role || 'assistant')}
                       </Typography.Text>
-                      <Typography.Text type="secondary" style={{ fontSize: 10, whiteSpace: 'nowrap', flexShrink: 0 }}>
+                      <Typography.Text
+                        type="secondary"
+                        className="flow-tabular-nums"
+                        style={{ fontSize: 10, whiteSpace: 'nowrap', flexShrink: 0 }}
+                      >
                         #{itemIdx + 1}
                       </Typography.Text>
                     </Flex>
@@ -665,12 +679,11 @@ const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({ onCurrentChange }) =>
           <Flex justify="space-between" align="center" gap={12} wrap>
             <div className="review-progress" style={{ flex: 1, minWidth: 200 }}>
               <Flex align="center" gap={8} wrap>
-                <Typography.Text strong style={{ whiteSpace: 'nowrap' }}>
+                <Typography.Text strong className="flow-tabular-nums" style={{ whiteSpace: 'nowrap' }}>
                   {locale === 'zh'
                     ? `第 ${Math.min(index + 1, queue.length)} / ${queue.length} 条`
                     : `Item ${Math.min(index + 1, queue.length)} / ${queue.length}`}
                 </Typography.Text>
-                {current && <StatusTag status={current.status} />}
                 {currentId && (
                   <CopyText
                     text={currentId}
